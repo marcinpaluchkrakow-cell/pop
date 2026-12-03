@@ -3,7 +3,7 @@
    podpisy osób obecnych, GPS, opcjonalnie strefa korelacji i krok „Drogomierz”. */
 'use strict';
 (()=>{
-const APP_VER='1.1.0';
+const APP_VER='1.1.1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -89,8 +89,7 @@ const STEPS=[
    {k:'p_tp',l:'Tył – prawa przekątna',ic:'c_tp',t:'photos',req:1}]},
   {h:'Uzupełniające',items:[
    {k:'p_przod',l:'Przód na wprost',ic:'c_p',t:'photos'},
-   {k:'p_tyl',l:'Tył na wprost z tablicą rejestracyjną',ic:'c_t',t:'photos'},
-   {k:'p_kola',l:'Koła i felgi (wszystkie 4)',ic:'opona',t:'photos',h:'Po jednym zdjęciu każdego koła; czytelny rozmiar opony'}]}]},
+   {k:'p_tyl',l:'Tył na wprost z tablicą rejestracyjną',ic:'c_t',t:'photos'}]}]},
  {title:'Wnętrze',ie:'W – Wyposażenie, I – przebieg',tip:['Rób zdjęcia tak, by czytelne były przyciski i napisy – z nich biegły rozpozna wyposażenie.','Licznik fotografuj przy pracującym silniku: widać wtedy przebieg i kontrolki.','Nietypowe wyposażenie (hak, dach szklany, TV, kamera) dodaj w polu „Inne wyposażenie”.'],
   cards:[{h:'Obowiązkowe',items:[
    {k:'p_licznik',l:'Zegary / licznik przy pracującym silniku',ic:'licznik',t:'photos',req:1,h:'Przebieg i kontrolki czytelne'},
@@ -110,10 +109,16 @@ const STEPS=[
    {k:'p_silnik',l:'Komora silnika',ic:'silnik',t:'photos'},
    {k:'p_wyp',l:'Inne wyposażenie (hak, kamera, TV…)',ic:'wyposazenie',t:'photos'},
    {k:'p_serwis',l:'Książka serwisowa / faktury',ic:'serwis',t:'photos'}]}]},
- {title:'Lakier i opony',custom:'measure',ie:'I – powłoka lakierowa, O – ogumienie',tip:['Wykonaj pomiar miernikiem NexPTG i dołącz raport PDF – zawiera grubość powłoki i dane opon.','Jeśli raport z aplikacji jest niedostępny, wystarczą zrzuty ekranu z telefonu.','Bez miernika NexPTG zaznacz pole niżej i wpisz pomiary ręcznie.'],
+ {title:'Lakier',custom:'paint',ie:'I – powłoka lakierowa',tip:['Wykonaj pomiar miernikiem NexPTG i dołącz raport PDF – zawiera grubość powłoki i dane opon.','Jeśli raport z aplikacji jest niedostępny, wystarczą zrzuty ekranu z telefonu.','Bez miernika NexPTG zaznacz pole niżej i wpisz pomiary ręcznie.'],
   cards:[{h:'Raport NexPTG',items:[
    {k:'f_nexptg',l:'Raport NexPTG (PDF lub zrzuty ekranu)',ic:'nexptg',t:'file'},
    {k:'brak_nex',l:'Brak raportu NexPTG – wpiszę pomiary ręcznie',t:'check'}]}]},
+ {title:'Opony',custom:'tires',ie:'O – ogumienie',tip:['Sfotografuj każde koło: całe koło z felgą i zbliżenie na oznaczenie rozmiaru na boku opony.','Bieżnik mierz w najpłytszym miejscu głównego rowka.','Jeśli raport NexPTG zawiera pomiar opon, wpisanie bieżnika nie jest wymagane.'],
+  cards:[{h:'Zdjęcia kół',items:[
+   {k:'p_kola',l:'Koła i felgi (wszystkie 4)',ic:'opona',t:'photos',h:'Po jednym zdjęciu każdego koła; czytelny rozmiar opony'}]},
+   {h:'Opis ogumienia',items:[
+   {k:'opony_rozmiar',l:'Rozmiar opon',t:'text',ph:'np. 205/55 R16 91V'},
+   {k:'opony_uwagi',l:'Producent, sezon, DOT, felgi, uszkodzenia',t:'textarea'}]}]},
  {title:'Uszkodzenia',custom:'damage',ie:'N – Naprawy / K – wcześniejsze naprawy',tip:['Dotknij element na schemacie – otworzy się karta. Elementy spoza schematu (koła, podłużnice, zawieszenie) dodasz przyciskiem pod schematem.','Rozróżniaj aktualne uszkodzenia od śladów wcześniejszych napraw – to dwie różne korekty w wycenie.','Na zdjęciu wskaż uszkodzenie strzałką (naklejka Specmot): ujęcie ogólne i zbliżenie.']},
  {title:'Drogomierz',custom:'odo',when:isOdo,ie:'I – przebieg',tip:['Przebieg z zegarów porównaj z odczytami z każdego sterownika, który go przechowuje.','Fotografuj ekran testera z widocznym numerem sterownika i wartością.','Zapisz model testera i wersję oprogramowania.'],
   cards:[{h:'Odczyt drogomierza',items:[
@@ -258,9 +263,9 @@ function carPNG(){return new Promise(res=>{const svg=carSVG(400);const img=new I
 
 /* ---------- kroki niestandardowe ---------- */
 function cepHTML(){const has=hasDowod();return `<div class="card ${has?'cepok':'cep'}"><h3>${has?'Dane do CEP – opcjonalne (jest zdjęcie dowodu)':'Dane do CEP – WYMAGANE (brak zdjęcia dowodu)'}</h3><div class="hint" style="margin:-6px 0 12px">Numer rejestracyjny, VIN i data pierwszej rejestracji wystarczą, by pobrać z CEP markę, model, silnik, daty rejestracji, przebiegi, badania techniczne i liczbę właścicieli.</div>${CEPITEMS.map(i=>fieldHTML({...i,req:!has})).join('')}</div>`}
-function measureHTML(){if(!S.f.brak_nex)return '';return `<div class="card"><h3>Grubość powłoki [µm]</h3><table class="ptable">${PAINT.map(p=>`<tr><td>${p}</td><td style="width:92px"><input type="number" inputmode="decimal" data-paint="${p}" value="${esc(S.paint[p]??'')}" placeholder="µm" aria-label="${p}"></td><td style="width:96px;text-align:right">${badgeHTML(paintB(S.paint[p]))}</td></tr>`).join('')}</table>
- <div class="legend"><span>${badgeHTML(paintB(100))} ≤ 160</span><span>${badgeHTML(paintB(200))} 161–300</span><span>${badgeHTML(paintB(400))} &gt; 300</span></div><div class="hint">Progi orientacyjne. Puste pola = element nie mierzony.</div><div class="f" style="margin-top:10px"><label class="l" for="i_miernik">Użyty miernik</label><input type="text" id="i_miernik" data-k="miernik" value="${esc(S.f.miernik||'')}"></div></div>
- <div class="card"><h3>Głębokość bieżnika [mm]</h3><table class="ptable">${TIRES.map(([p,n,req])=>`<tr data-f="tire_${p}"><td>${n}${req?' <span class="req">*</span>':''}</td><td style="width:92px"><input type="number" step="0.1" inputmode="decimal" data-tire="${p}.bieznik" value="${esc((S.tires[p]||{}).bieznik??'')}" placeholder="mm" aria-label="${n}"></td><td style="width:130px;text-align:right" data-tb="${p}">${badgeHTML(treadB((S.tires[p]||{}).bieznik))}</td></tr>`).join('')}</table></div>`}
+function paintHTML(){if(!S.f.brak_nex)return '';return `<div class="card"><h3>Grubość powłoki [µm]</h3><table class="ptable">${PAINT.map(p=>`<tr><td>${p}</td><td style="width:92px"><input type="number" inputmode="decimal" data-paint="${p}" value="${esc(S.paint[p]??'')}" placeholder="µm" aria-label="${p}"></td><td style="width:96px;text-align:right">${badgeHTML(paintB(S.paint[p]))}</td></tr>`).join('')}</table>
+ <div class="legend"><span>${badgeHTML(paintB(100))} ≤ 160</span><span>${badgeHTML(paintB(200))} 161–300</span><span>${badgeHTML(paintB(400))} &gt; 300</span></div><div class="hint">Progi orientacyjne. Puste pola = element nie mierzony.</div><div class="f" style="margin-top:10px"><label class="l" for="i_miernik">Użyty miernik</label><input type="text" id="i_miernik" data-k="miernik" value="${esc(S.f.miernik||'')}"></div></div>`}
+function tiresHTML(){const nx=hasNex();return `<div class="card"><h3>Głębokość bieżnika [mm]${nx?' – opcjonalnie (jest raport NexPTG)':''}</h3><table class="ptable">${TIRES.map(([p,n,req])=>`<tr data-f="tire_${p}"><td>${n}${req&&!nx?' <span class="req">*</span>':''}</td><td style="width:92px"><input type="number" step="0.1" inputmode="decimal" data-tire="${p}.bieznik" value="${esc((S.tires[p]||{}).bieznik??'')}" placeholder="mm" aria-label="${n}"></td><td style="width:130px;text-align:right" data-tb="${p}">${badgeHTML(treadB((S.tires[p]||{}).bieznik))}</td></tr>`).join('')}</table></div>`}
 const zone=d=>{const a=[];if(d.h_od||d.h_do)a.push(`wys. ${d.h_od||'?'}–${d.h_do||'?'} cm od podłoża`);if(d.szer)a.push(`szer. ${d.szer} cm`);if(d.gleb)a.push(`głęb. ${d.gleb} cm`);return a.join('; ')};
 function damageHTML(){return `<div class="card"><h3>Schemat nadwozia</h3><div class="hint" style="margin:-6px 0 10px">Dotknij element, aby dodać uszkodzenie lub ślad naprawy. <span style="color:var(--bad)">■</span> aktualne · <span style="color:var(--warn)">■</span> wcześniejsza naprawa</div><div class="carwrap">${carSVG()}</div>
  <div style="margin-top:10px;text-align:center"><button type="button" class="btn sec sm" id="addOther">＋ Element spoza schematu</button></div></div>
@@ -275,7 +280,7 @@ function sigHTML(){return `<div class="card" data-f="sig"><h3>Podpis oglądając
   ${g.refused?'<div class="warnbox" style="margin:0">Osoba odmówiła podpisu.</div>':`<div class="sigbox"><canvas data-sig="${g.id}"></canvas><div class="sigline"></div></div>`}
   <div class="sigrow"><div class="checks"><label class="${g.refused?'on':''}"><input type="checkbox" data-sgref="${g.id}" ${g.refused?'checked':''}> Odmowa podpisu</label></div><span style="display:flex;gap:8px">${g.refused?'':`<button type="button" class="btn sec sm" data-sigclr="${g.id}">Wyczyść</button>`}<button type="button" class="btn dan sm" data-sgdel="${g.id}">Usuń</button></span></div></div>`).join('')}
  <div style="margin-bottom:12px"><button type="button" class="btn sec sm" id="addSig">＋ Podpis osoby obecnej</button></div>`}
-const CUSTOM={cep:cepHTML,measure:measureHTML,damage:damageHTML,odo:odoHTML,sig:sigHTML};
+const CUSTOM={cep:cepHTML,paint:paintHTML,tires:tiresHTML,damage:damageHTML,odo:odoHTML,sig:sigHTML};
 
 /* ---------- render ---------- */
 function render(){const vs=visSteps();if(!vs.includes(S.step))S.step=vs[0];const st=STEPS[S.step],pos=vs.indexOf(S.step);if(!S.vis.includes(S.step))S.vis.push(S.step);
@@ -297,8 +302,8 @@ function missing(i){const st=STEPS[i],out=[];
   else if(it.t==='vin'){if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(v||''))out.push(it)}
   else if(!String(v??'').trim())out.push(it)}
  if(st.custom==='damage'&&!S.dmg.length&&!S.f.brak_usz)out.push({k:'brak_usz',l:'uszkodzenia (zaznacz lub potwierdź brak)'});
- if(st.custom==='measure'&&!S.f.brak_nex&&!hasNex())out.push({k:'f_nexptg',l:'raport NexPTG (lub zaznacz brak)'});
- if(st.custom==='measure'&&S.f.brak_nex)TIRES.forEach(([p,n,req])=>{if(req&&!String((S.tires[p]||{}).bieznik??'').trim())out.push({k:'tire_'+p,l:'bieżnik – '+n.toLowerCase()})});
+ if(st.custom==='paint'&&!S.f.brak_nex&&!hasNex())out.push({k:'f_nexptg',l:'raport NexPTG (lub zaznacz brak)'});
+ if(st.custom==='tires'&&!hasNex())TIRES.forEach(([p,n,req])=>{if(req&&!String((S.tires[p]||{}).bieznik??'').trim())out.push({k:'tire_'+p,l:'bieżnik – '+n.toLowerCase()})});
  if(st.custom==='sig'&&!S.sig)out.push({k:'sig',l:'podpis oglądającego'});
  return out}
 const clearErr=k=>document.querySelectorAll(`[data-f="${k}"]`).forEach(e=>e.classList.remove('err'));
@@ -359,9 +364,13 @@ function buildModel(){
  const mb=[{kv:[['Raport NexPTG',nx?nexNames.join(', ')+' – plik(i) przekazane razem z protokołem':(S.f.brak_nex?'brak – pomiary ręczne':'brak')]]}];
  if(S.f.brak_nex){const pr=PAINT.filter(p=>String(S.paint[p]??'').trim()).map(p=>[p,S.paint[p]+' µm',paintB(S.paint[p])]);
   mb.push(pr.length?{tab:{head:['Element','Grubość powłoki','Ocena'],w:[3,1.4,1.4],rows:pr}}:{p:'Nie mierzono grubości powłoki.'});
-  mb.push({tab:{head:['Koło','Bieżnik','Ocena'],w:[3,1.4,1.4],rows:TIRES.map(([p,nm])=>{const t=S.tires[p]||{};return[nm,t.bieznik?t.bieznik+' mm':'—',treadB(t.bieznik)]})}});
   if(S.f.miernik)mb.push({kv:[['Miernik',v('miernik')]]})}
- secs.push({h:'Lakier i opony',b:mb});
+ secs.push({h:'Powłoka lakiernicza',b:mb});
+ const hasTread=TIRES.some(([p])=>String((S.tires[p]||{}).bieznik??'').trim());
+ const tb=[];if(hasTread||!nx)tb.push({tab:{head:['Koło','Bieżnik','Ocena'],w:[3,1.4,1.4],rows:TIRES.map(([p,nm])=>{const t=S.tires[p]||{};return[nm,t.bieznik?t.bieznik+' mm':'—',treadB(t.bieznik)]})}});
+ else tb.push({p:'Pomiar bieżnika – w raporcie NexPTG.'});
+ tb.push({kv:[['Rozmiar opon',v('opony_rozmiar')],['Producent, sezon, DOT, felgi, uszkodzenia',v('opony_uwagi')],['Zdjęcia kół',ph('p_kola')?'tak':'nie']]});
+ secs.push({h:'Ogumienie',b:tb});
  if(S.dmg.length){const hasZ=S.dmg.some(d=>zone(d)||(d.kier&&d.kier!=='Nie określono'));
   const head=['Nr','Element','Charakter','Rodzaj / stopień'].concat(hasZ?['Strefa / kierunek']:[]).concat(['Opis']);
   const w=[.5,1.6,1.5,1.6].concat(hasZ?[1.9]:[]).concat([2.2]);
@@ -376,7 +385,7 @@ function buildModel(){
  const prev=S.dmg.filter(d=>d.ch===DCHAR[1]),cur=S.dmg.filter(d=>d.ch!==DCHAR[1]),lak=S.f.brak_nex?PAINT.filter(p=>num(S.paint[p])>160):[];
  const dow=hasDowod()?'ze zdjęcia dowodu':'';const cep=s=>src([s,dow,'z CEP'].filter(Boolean).join(' / '));
  const paintTxt=PAINT.filter(p=>String(S.paint[p]??'').trim()).map(p=>`${p}: ${S.paint[p]} µm – ${paintB(S.paint[p]).t}`).join('\n');
- const tires=nx?src('z raportu NexPTG'):TIRES.map(([p,n])=>`${n}: ${(S.tires[p]||{}).bieznik?S.tires[p].bieznik+' mm':'—'}`).join('\n');
+ const tires=nx&&!hasTread?src('z raportu NexPTG'):TIRES.map(([p,n])=>`${n}: ${(S.tires[p]||{}).bieznik?S.tires[p].bieznik+' mm':'—'}`).join('\n');
  const ie=[
   ['D','Sygnatura akt',v('sprawa')],['D','Data oględzin',v('data')],
   ['I','Rodzaj, marka, model, wersja',cep('ze zdjęć pojazdu')],
@@ -397,7 +406,7 @@ function buildModel(){
   ['K','Szczególny charakter eksploatacji',v('eksploatacja')],
   ['K','Kierownica z prawej strony',src('ze zdjęć wnętrza')],
   ['K / N','Konieczne naprawy',cur.length?cur.map(d=>`${S.dmg.indexOf(d)+1}. ${elName(d.el)} – ${d.type}${d.deg?' ('+d.deg+')':''}`).join('\n'):'brak'],
-  ['O','Ogumienie – bieżnik',tires],['O','Ogumienie – marka, rozmiar, DOT, felgi',src([nx?'z raportu NexPTG':'',ph('p_kola')?'ze zdjęć kół':''].filter(Boolean).join(' / ')||'BRAK')]];
+  ['O','Ogumienie – bieżnik',tires],['O','Ogumienie – marka, rozmiar, DOT, felgi',(S.f.opony_rozmiar||S.f.opony_uwagi)?[S.f.opony_rozmiar,S.f.opony_uwagi].filter(Boolean).join('\n'):src([nx?'z raportu NexPTG':'',ph('p_kola')?'ze zdjęć kół':''].filter(Boolean).join(' / ')||'BRAK')]];
  secs.push({h:'Dane do wyceny w Info-Ekspert',b:[{p:'Kursywą – skąd biegły pobierze daną (zdjęcia, dowód, CEP).',small:1},{tab:{head:['Okno','Pole','Wartość / źródło'],w:[.6,2.2,3],rows:ie}}]});
  let n=0;const photos=[];const add=(key,cap)=>(S.ph[key]||[]).forEach(id=>{const p=phData(id);if(p&&p.img)photos.push({...p,cap:`Fot. ${++n}. ${cap}`})});
  visSteps().forEach(i=>{itemsOf(STEPS[i]).filter(x=>x.t==='photos'||x.t==='file').forEach(x=>add(x.k,x.l))});
@@ -575,7 +584,7 @@ function demoPhoto(label,hue){const c=document.createElement('canvas');c.width=8
  x.fillStyle='rgba(255,255,255,.9)';x.textAlign='center';x.font='bold 38px Arial';x.fillText('ZDJĘCIE PRZYKŁADOWE',400,280);x.font='30px Arial';x.fillText(label,400,328);x.textAlign='left';stamp(x,800,600);return{d:c.toDataURL('image/jpeg',.8),w:800,h:600}}
 function demo(){DB.clear();S=blank();
  S.f={...S.f,sprawa:'I C 1234/26',rodzaj:'Wycena wartości pojazdu',organ:'Sąd Rejonowy dla Krakowa-Śródmieścia w Krakowie, I Wydział Cywilny',godz:'10:00',godz_konca:'11:05',miejsce:'Kraków, parking przy ul. Przykładowej 1',wykonal:S.f.wykonal||'Jan Kowalski',obecni:'Właściciel pojazdu',
-  rej:'KR 12345',vin:'WVWZZZAUZFW123456',data_1rej:'2015-04-20',stan:'Dobry',eksploatacja:'Brak / nie wiadomo',silnik:'Pracuje równo',uwagi_konc:'Właściciel: pojazd sprowadzony z Niemiec w 2019 r.',brak_nex:true,miernik:'Elcometer 456'};
+  rej:'KR 12345',vin:'WVWZZZAUZFW123456',data_1rej:'2015-04-20',stan:'Dobry',eksploatacja:'Brak / nie wiadomo',silnik:'Pracuje równo',uwagi_konc:'Właściciel: pojazd sprowadzony z Niemiec w 2019 r.',brak_nex:true,miernik:'Elcometer 456',opony_rozmiar:'205/55 R16 91V',opony_uwagi:'Opony letnie Michelin Primacy 4, DOT 2321; felgi aluminiowe bez uszkodzeń'};
  let h=190;ALLITEMS.filter(i=>i.t==='photos'&&!['p_wyp','p_serwis','p_odo_tester'].includes(i.k)).forEach(i=>{const id=uid();DB.put(id,demoPhoto(i.l,h));h=(h+23)%360;S.ph[i.k]=[id]});
  PAINT.forEach((p,i)=>S.paint[p]=[118,124,345,121,119,131,127,236,129,122,120,112,121,126,119][i]);
  S.tires={PL:{bieznik:'5.2'},PP:{bieznik:'5.0'},TL:{bieznik:'2.4'},TP:{bieznik:'1.4'},ZA:{bieznik:'7.5'}};
