@@ -3,7 +3,7 @@
    podpisy osób obecnych, GPS, opcjonalnie strefa korelacji i krok „Drogomierz”. */
 'use strict';
 (()=>{
-const APP_VER='1.1.4';
+const APP_VER='1.1.5';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -335,6 +335,7 @@ function sigHTML(){return `<div class="card" data-f="sig"><h3>Podpis oglądając
 const CUSTOM={cep:cepHTML,paint:paintHTML,tires:tiresHTML,damage:damageHTML,odo:odoHTML,sig:sigHTML};
 
 /* ---------- render ---------- */
+window.addEventListener('syl-ready',()=>{try{if(document.querySelector('.sils'))render()}catch(e){}});
 function render(){const vs=visSteps();if(!vs.includes(S.step))S.step=vs[0];const st=STEPS[S.step],pos=vs.indexOf(S.step);if(!S.vis.includes(S.step))S.vis.push(S.step);
  const cards=(st.cards||[]).map(c=>`<div class="card"><h3>${c.h}</h3>${itemsHTML(c.items)}</div>`).join('');
  const cu=st.custom?CUSTOM[st.custom]():'';
@@ -500,7 +501,7 @@ const gridL={hLineColor:()=>'#cfd6de',vLineColor:()=>'#cfd6de',hLineWidth:()=>.6
 const chunk=(a,n)=>{const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o};
 async function buildPDF(M){if(!window.pdfMake)throw new Error('Brak biblioteki PDF');
  const car=M.secs.some(s=>s.b[0]&&s.b[0].car)?await carPNG():null;
- const nexB=M.secs.flatMap(s=>s.b).find(b=>b.nex);const nexP=nexB?await svgPNG(nexSVG(nexB.nex,400),400,828):null;const nexL=nexB?await svgPNG(nexSide(nexB.nex,'l',{w:800,bg:1}),800,308):null,nexR=nexB?await svgPNG(nexSide(nexB.nex,'p',{w:800,bg:1}),800,308):null;
+ const nexB=M.secs.flatMap(s=>s.b).find(b=>b.nex);const nexP=nexB?await svgPNG(nexSVG(nexB.nex,400),400,828):null;if(nexB&&window.SYL&&SYL.ready)await SYL.ready;const sideP=async s=>{const v=nexSide(nexB.nex,s,{w:800,bg:1}),m=v.match(/height="(\d+)"/);return svgPNG(v,800,m?+m[1]:308)};const nexL=nexB?await sideP('l'):null,nexR=nexB?await sideP('p'):null;
  const cell=c=>c&&typeof c==='object'?(c.it?{text:c.t,italics:true,color:'#647181'}:{text:c.t,color:DARKB.has(c.b)?'#111':'#fff',fillColor:COL[c.b],bold:true,fontSize:8,alignment:'center'}):{text:String(c??'')};
  const ww=w=>{const s=w.reduce((a,b)=>a+b,0);return w.map(x=>(x/s*100).toFixed(2)+'%')};
  const blk=b=>b.kv?{table:{widths:['36%','*'],body:b.kv.map(([a,x])=>[{text:a,bold:true,fillColor:'#f0f3f6'},cell(x)])},layout:gridL,margin:[0,0,0,6]}

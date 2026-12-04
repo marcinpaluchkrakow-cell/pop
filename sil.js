@@ -53,7 +53,7 @@ function shapes(t){const S=[],belt=t.belt,sill=t.sill,bt=sill+8;
  return{S,g,ws:[[wsBase[0]+4,wsBase[1]+3],[wsTop[0]+2,wsTop[1]+6],[A+8,belt-4]]}}
 const NOCOL='#eef1f4';
 // cols: {bp:'#..',dp:..,...}; lab: {bp:'98',...}
-function svg(type,side,cols,lab,o={}){const t=T[type]||T.sedan,{S,g,ws}=shapes(t),W=400,H=154,mir=side==='p';
+function vsvg(type,side,cols,lab,o={}){const t=T[type]||T.sedan,{S,g,ws}=shapes(t),W=400,H=154,mir=side==='p';
  const tx=x=>mir?W-x:x;
  let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"${o.w?` width="${o.w}" height="${Math.round(o.w*H/W)}"`:''} font-family="Arial, sans-serif">`;
  if(o.bg)s+=`<rect width="${W}" height="${H}" fill="#fff"/>`;
@@ -76,6 +76,39 @@ function svg(type,side,cols,lab,o={}){const t=T[type]||T.sedan,{S,g,ws}=shapes(t
  S.forEach(e=>delete e.done);
  if(o.title)s+=`<text x="${mir?W-8:8}" y="12" font-size="11" font-weight="700" fill="#111" text-anchor="${mir?'end':'start'}">${o.title}</text>`;
  return s+'</svg>'}
+
+// ---- sylwetki rastrowe (grafiki z ChatGPT, kolorowane wg mapy elementów) ----
+const KEYS=['zp','ma','bp','dp','dt','bt','zt','pr','da','sl','lu','kt'];
+const IMG={},CACHE={};
+function ld(src){return new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src})}
+function px(i){const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);return x.getImageData(0,0,c.width,c.height)}
+// jeden plik na typ: wartość piksela = nr elementu*4 + poziom szarości (0..3)
+const LV=[24,112,205,255];
+async function load1(t){const b=await ld('syl_'+t+'.png');if(!b)return;
+ const B=px(b),w=B.width,h=B.height,n=w*h,g=new Uint8Array(n),k=new Uint8Array(n),sx=new Float64Array(13),sy=new Float64Array(13),sn=new Float64Array(13);
+ for(let p=0;p<n;p++){const c=B.data[p*4],v=c>>2;g[p]=LV[c&3];k[p]=v>12?0:v;if(v&&v<=12){sx[v]+=p%w;sy[v]+=(p/w)|0;sn[v]++}}
+ // punkt etykiety: piksel elementu najbliższy środkowi ciężkości
+ const cen={};for(let v=1;v<=12;v++){if(!sn[v])continue;const cx=sx[v]/sn[v],cy=sy[v]/sn[v];let best=1e18,bp=null;
+  for(let p=0;p<n;p+=3){if(k[p]!==v)continue;const x=p%w,y=(p/w)|0,d=(x-cx)**2+(y-cy)**2;if(d<best){best=d;bp=[x,y]}}cen[KEYS[v-1]]=bp}
+ IMG[t]={w,h,g,k,cen}}
+const ready=Promise.all(Object.keys(T).map(load1)).then(()=>{try{window.dispatchEvent(new Event('syl-ready'))}catch(e){}});
+function hex(c){c=String(c||'').replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');const v=parseInt(c,16);return isNaN(v)?null:[v>>16&255,v>>8&255,v&255]}
+function paint(t,side,cols){const D=IMG[t],key=t+side+JSON.stringify(cols||{});if(CACHE[key])return CACHE[key];
+ const{w,h,g,k}=D,c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),o=x.createImageData(w,h),d=o.data,cc=[null];
+ KEYS.forEach(kk=>cc.push(hex(cols&&cols[kk])));const mir=side==='p';
+ for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const p=y*w+xx,q=(y*w+(mir?w-1-xx:xx))*4,v=g[p],col=cc[k[p]];
+  if(col){d[q]=col[0]*v/255;d[q+1]=col[1]*v/255;d[q+2]=col[2]*v/255}else{d[q]=d[q+1]=d[q+2]=v}d[q+3]=255}
+ x.putImageData(o,0,0);const u=c.toDataURL('image/png');const ks=Object.keys(CACHE);if(ks.length>24)delete CACHE[ks[0]];return CACHE[key]=u}
+const LABK=['bp','dp','dt','bt'];
+function svg(type,side,cols,lab,o={}){type=T[type]?type:'sedan';const D=IMG[type];if(!D)return vsvg(type,side,cols,lab,o);
+ const W=D.w,TH=34,H=D.h+TH,mir=side==='p',tx=x=>mir?W-1-x:x;
+ let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"${o.w?` width="${o.w}" height="${Math.round(o.w*H/W)}"`:''} font-family="Arial, sans-serif">`;
+ s+=`<rect width="${W}" height="${H}" fill="#fff"/>`;
+ s+=`<image x="0" y="${TH}" width="${W}" height="${D.h}" href="${paint(type,side,cols)}" xlink:href="${paint(type,side,cols)}"/>`;
+ if(lab)LABK.forEach(kk=>{const v=lab[kk],p=D.cen[kk];if(!v||!p)return;const cx=tx(p[0]),cy=p[1]+TH,pw=Math.max(64,String(v).length*15+20);
+  s+=`<rect x="${cx-pw/2}" y="${cy-16}" width="${pw}" height="32" rx="16" fill="#ffffff" fill-opacity=".92" stroke="#2b3038" stroke-width="1.4"/><text x="${cx}" y="${cy+8}" font-size="23" font-weight="700" fill="#111" text-anchor="middle">${v}</text>`});
+ if(o.title)s+=`<text x="${mir?W-14:14}" y="26" font-size="24" font-weight="700" fill="#111" text-anchor="${mir?'end':'start'}">${o.title}</text>`;
+ return s+'</svg>'}
 // rozpoznanie typu nadwozia z tekstu (NexPTG „Typ”, model)
 function guess(txt){txt=String(txt||'').toLowerCase();
  if(/van|bus|transit|sprinter|crafter|ducato|boxer|jumper|master|vito|trafic|vivaro|kangoo|berlingo|partner|caddy|dostaw/.test(txt))return 'van';
@@ -84,4 +117,4 @@ function guess(txt){txt=String(txt||'').toLowerCase();
  if(/hatch|liftback|3d|5d/.test(txt))return 'hatch';
  if(/coup|cabrio|kabriolet/.test(txt))return 'coupe';
  if(/sedan|limuzyna|saloon/.test(txt))return 'sedan';return ''}
-window.SYL={T,svg,guess,types:Object.keys(T)}})();
+window.SYL={T,svg,vsvg,guess,ready,types:Object.keys(T)}})();
