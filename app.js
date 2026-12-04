@@ -3,7 +3,7 @@
    podpisy osób obecnych, GPS, opcjonalnie strefa korelacji i krok „Drogomierz”. */
 'use strict';
 (()=>{
-const APP_VER='1.1.2';
+const APP_VER='1.1.3';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -180,12 +180,13 @@ const OB={mem:[],
 
 /* ---------- stan ---------- */
 let S=blank();
-function blank(){return{id:uid(),f:{data:today(),wykonal:CFG.expert||'',odo_jedn:'km'},ph:{},fn:{},paint:{},tires:{},dmg:[],odo:[],sig:'',sigs:[],step:0,vis:[0],ver:3}}
+function blank(){return{id:uid(),f:{data:today(),wykonal:CFG.expert||'',odo_jedn:'km'},ph:{},fn:{},paint:{},tires:{},dmg:[],odo:[],sig:'',sigs:[],step:0,vis:[0],nex:{},ver:3}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));const d=new Date();$('#saved').textContent='Zapisano '+pad(d.getHours())+':'+pad(d.getMinutes())}catch(e){$('#saved').textContent='Brak zapisu lokalnego'}}
 let tt;function toast(m,ms=2600){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),ms)}
 const busy=(on,txt)=>{$('#busy').classList.toggle('show',on);if(txt)$('#busyTxt').textContent=txt};
 const hasDowod=()=>(S.ph.p_dowod||[]).length>0;
 const hasNex=()=>(S.ph.f_nexptg||[]).length>0;
+const nexData=()=>{if(!window.NEX)return null;const R=NEX.merge((S.ph.f_nexptg||[]).map(id=>(S.nex||{})[id]));return R.ext.length||R.int.length?R:null};
 const ph=k=>(S.ph[k]||[]).length>0;
 
 /* ---------- zdjęcia ---------- */
@@ -268,11 +269,44 @@ function carSVG(size){const W=size?` width="${size}" height="${Math.round(size*4
   if(c.t&&!ds.length)s+=`<text x="${cx}" y="${cy+3}" font-size="9" fill="#56626e" text-anchor="middle" pointer-events="none">${c.t}</text>`;
   if(ds.length){const t=ds.map(x=>x.n).join(','),w=8+t.length*5.6;pills+=`<g pointer-events="none"><rect x="${cx-w/2}" y="${cy-7}" width="${w}" height="14" rx="7" fill="${onlyPrev?'#cf8500':'#d64545'}"/><text x="${cx}" y="${cy+3.3}" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="middle">${t}</text></g>`}});
  return s+pills+`<text x="100" y="392" font-size="10" font-weight="700" fill="#1f3a5f" text-anchor="middle">TYŁ</text></svg>`}
+const NEXG={sll:[52,184,8,22,2],slp:[140,184,8,22,2]};
+function nexSVG(R,size){const cl=NEX.CLS,map={};R.ext.forEach(e=>{const k=NEX.key(e.name);if(k)map[k]=e});const W=size?` width="${size}" height="${Math.round(size*414/200)}"`:'';
+ let s=`<svg class="carsvg" viewBox="0 -18 200 414"${W} xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa grubości powłoki" font-family="Arial, sans-serif">`;
+ if(size)s+=`<rect x="0" y="-18" width="200" height="414" fill="#ffffff"/>`;
+ s+=`<text x="100" y="-6" font-size="10" font-weight="700" fill="#111" text-anchor="middle">▲ PRZÓD</text>`;
+ [[9,34],[180,34],[9,280],[180,280]].forEach(([x,y])=>s+=`<rect x="${x}" y="${y}" width="11" height="50" rx="3" fill="#39424d"/>`);
+ const els=CAR.filter(c=>c.r||c.p).map(c=>({k:c.k,r:c.r,p:c.p,c:c.c,g:c.g})).concat(Object.entries(NEXG).map(([k,r])=>({k,r})));
+ let lab='';els.forEach(c=>{const e=map[c.k],ci=e?NEX.elCls(e,R):-1,col=ci>=0?cl[ci].c:(c.g?'#e4eef7':'#f2f4f6');
+  const at=`fill="${col}" stroke="${e?'#3a434d':'#b5bdc6'}" stroke-width="${e?1.2:.8}"`;let cx,cy;
+  if(c.r){const[x,y,w,h,rx]=c.r;s+=`<rect ${at} x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;cx=x+w/2;cy=y+h/2}else{s+=`<polygon ${at} points="${c.p}"/>`;[cx,cy]=c.c}
+  if(e&&e.max!=null&&c.r&&c.r[2]>=20){const t=isFinite(e.max)?String(e.max):'∞';lab+=`<text x="${cx}" y="${cy+3.5}" font-size="10" font-weight="700" fill="${cl[ci].dark?'#111':'#fff'}" text-anchor="middle">${t}</text>`}});
+ return s+lab+`<text x="100" y="392" font-size="10" font-weight="700" fill="#111" text-anchor="middle">TYŁ</text></svg>`}
+function svgPNG(svg,w,h){return new Promise(res=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res({d:c.toDataURL('image/png'),w,h})};img.onerror=()=>res(null);img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+const BODY=()=>window.SYL?SYL.types:['sedan'];
+function nexBody(R){return S.f.nadwozie||(window.SYL&&R?SYL.guess([R.veh.typ,R.veh.model,S.f.model].join(' ')):'')||'sedan'}
+function nexSide(R,side,o={}){const cl=NEX.CLS,map={};R.ext.forEach(e=>{const k=NEX.key(e.name);if(k)map[k]=e});const cols={},lab={};
+ ['bp','dp','dt','sl','bt','pr','lu'].forEach(k=>{const e=map[k+side];if(e){cols[k]=cl[NEX.elCls(e,R)].c;if(e.max!=null)lab[k]=isFinite(e.max)?e.max:'∞'}});
+ ['ma','da','kt','zp','zt'].forEach(k=>{const e=map[k];if(e)cols[k]=cl[NEX.elCls(e,R)].c});
+ return SYL.svg(nexBody(R),side,cols,lab,{title:side==='l'?'LEWA STRONA':'PRAWA STRONA',...o})}
+function nexLegend(R,inner){const rg=NEX.ranges(R,inner);return NEX.CLS.slice(1).map((c,i)=>[{t:c.n,b:c.k},rg[i]+' µm'])}
+function nexRows(R,list,inner){return list.map(e=>{const ci=NEX.elCls(e,R,inner);const f=v=>v==null?'—':isFinite(v)?String(v):'∞';
+ return[e.name+(e.sec&&!inner?'\n'+e.sec.toLowerCase():''),e.sub||'—',f(e.min),f(e.max),f(e.avg),{t:NEX.CLS[ci].n,b:NEX.CLS[ci].k},e.vals.map(f).join(' · ')||'—']})}
+function nexSummary(R){const g={};R.ext.forEach(e=>{const ci=NEX.elCls(e,R);(g[ci]=g[ci]||[]).push(e.name)});
+ return [2,3,4,5,1].filter(i=>g[i]).map(i=>NEX.CLS[i].n+': '+(i===2&&g[i].length>3?g[i].length+' el.':g[i].join(', '))).join('\n')}
+function nexCardHTML(){if(!hasNex())return '';const R=nexData();
+ if(!R)return `<div class="card"><h3>Odczyt raportu NexPTG</h3><div class="hint">${S.nexBusy?'Odczytuję raport…':'Nie odczytano pomiarów z dołączonych plików (zrzut ekranu albo nietypowy PDF). Plik i tak zostanie dołączony do protokołu.'}</div></div>`;
+ const vin=R.veh.vin,diff=vin&&S.f.vin&&vin.replace(/\s/g,'').toUpperCase()!==S.f.vin.replace(/\s/g,'').toUpperCase();
+ return `<div class="card"><h3>Odczyt raportu NexPTG</h3>${diff?`<div class="warnbox" style="margin:0 0 10px"><b>Uwaga:</b> VIN w raporcie NexPTG (${esc(vin)}) różni się od wpisanego w protokole (${esc(S.f.vin)}).</div>`:''}
+ <div class="hint" style="margin:-4px 0 8px">${esc([R.veh.marka,R.veh.model].filter(Boolean).join(' '))}${vin?' · VIN '+esc(vin):''}${R.info.data?' · pomiar '+esc(R.info.data):''} · ${R.ext.length} elem. zewn.${R.int.length?', '+R.int.length+' wewn.':''}</div>
+ <div class="f"><label class="l" for="i_nadwozie">Typ nadwozia (sylwetka w raporcie)</label><select id="i_nadwozie" data-k="nadwozie"><option value="">automatycznie – ${esc(SYL.T[SYL.guess([R.veh.typ,R.veh.model,S.f.model].join(' '))||'sedan'].n)}</option>${BODY().map(k=>`<option value="${k}" ${S.f.nadwozie===k?'selected':''}>${esc(SYL.T[k].n)}</option>`).join('')}</select></div>
+ <div class="sils">${nexSide(R,'l')}${nexSide(R,'p')}</div>
+ <div class="flex nexf">${nexSVG(R)}<div><table class="ptable">${R.ext.map(e=>{const ci=NEX.elCls(e,R);return `<tr><td>${esc(e.name)}</td><td style="text-align:right;white-space:nowrap">${e.max??'—'} µm</td><td style="width:96px;text-align:right">${badgeHTML({t:NEX.CLS[ci].n,b:NEX.CLS[ci].k})}</td></tr>`}).join('')}</table></div></div>
+ <div class="hint">Kolor elementu wg najwyższego pomiaru; progi z raportu NexPTG.</div></div>`}
 function carPNG(){return new Promise(res=>{const svg=carSVG(400);const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=400;c.height=828;c.getContext('2d').drawImage(img,0,0,400,828);res({d:c.toDataURL('image/png'),w:400,h:828})};img.onerror=()=>res(null);img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 
 /* ---------- kroki niestandardowe ---------- */
 function cepHTML(){const has=hasDowod();return `<div class="card ${has?'cepok':'cep'}"><h3>${has?'Dane do CEP – opcjonalne (jest zdjęcie dowodu)':'Dane do CEP – WYMAGANE (brak zdjęcia dowodu)'}</h3><div class="hint" style="margin:-6px 0 12px">Numer rejestracyjny, VIN i data pierwszej rejestracji wystarczą, by pobrać z CEP markę, model, silnik, daty rejestracji, przebiegi, badania techniczne i liczbę właścicieli.</div>${CEPITEMS.map(i=>fieldHTML({...i,req:!has})).join('')}<div class="hint" id="vininfo" style="margin:-4px 0 12px"></div>${fieldHTML({t:'row',items:[{k:'marka',l:'Marka / producent',t:'text',ph:'uzupełnia się z VIN'},{k:'rok_mod',l:'Rok modelowy',t:'text',ph:'uzupełnia się z VIN'}]})}${fieldHTML({k:'model',l:'Model, wersja',t:'text',ph:'np. Golf VII 1.6 TDI – z dowodu lub tabliczki'})}</div>`}
-function paintHTML(){if(!S.f.brak_nex)return '';return `<div class="card"><h3>Grubość powłoki [µm]</h3><table class="ptable">${PAINT.map(p=>`<tr><td>${p}</td><td style="width:92px"><input type="number" inputmode="decimal" data-paint="${p}" value="${esc(S.paint[p]??'')}" placeholder="µm" aria-label="${p}"></td><td style="width:96px;text-align:right">${badgeHTML(paintB(S.paint[p]))}</td></tr>`).join('')}</table>
+function paintHTML(){if(!S.f.brak_nex)return nexCardHTML();return `<div class="card"><h3>Grubość powłoki [µm]</h3><table class="ptable">${PAINT.map(p=>`<tr><td>${p}</td><td style="width:92px"><input type="number" inputmode="decimal" data-paint="${p}" value="${esc(S.paint[p]??'')}" placeholder="µm" aria-label="${p}"></td><td style="width:96px;text-align:right">${badgeHTML(paintB(S.paint[p]))}</td></tr>`).join('')}</table>
  <div class="legend"><span>${badgeHTML(paintB(100))} ≤ 160</span><span>${badgeHTML(paintB(200))} 161–300</span><span>${badgeHTML(paintB(400))} &gt; 300</span></div><div class="hint">Progi orientacyjne. Puste pola = element nie mierzony.</div><div class="f" style="margin-top:10px"><label class="l" for="i_miernik">Użyty miernik</label><input type="text" id="i_miernik" data-k="miernik" value="${esc(S.f.miernik||'')}"></div></div>`}
 function tiresHTML(){const nx=hasNex();return TIRES.map(([p,n,req],i)=>{const t=S.tires[p]||{};const fld=(k,l,inner)=>`<div class="f"><label class="l">${l}</label>${inner}</div>`;
  const inp=(k,ph,ex='')=>`<input type="text" data-tire="${p}.${k}" value="${esc(t[k]??'')}" placeholder="${ph}" ${ex}>`;
@@ -375,12 +409,16 @@ function confirmSheet(title,text,yesLabel,onYes){sheetMode='confirm';sheet.inner
 function buildModel(){
  const v=k=>{const it=ALLITEMS.find(i=>i.k===k),x=S.f[k];if(it&&it.t==='check')return x?'tak':'nie';if(Array.isArray(x))return x.length?x.join(', '):'—';if(!String(x??'').trim())return '—';return it&&it.t==='date'?plDate(x):String(x)};
  const src=t=>({t,it:1});const val=(k,s)=>{const x=v(k);return x!=='—'?x:src(s)};
- const godz=[S.f.godz,S.f.godz_konca].filter(Boolean).join('–');
+ const godz=[S.f.godz,S.f.godz_konca].filter(Boolean).join('–');const R0=(c,x)=>c?x:'';
  const nx=hasNex(),nexNames=(S.ph.f_nexptg||[]).map(id=>S.fn[id]||'plik');
  const secs=[];
  secs.push({h:'Dane oględzin',b:[{kv:[['Sygnatura akt / nr sprawy',v('sprawa')],['Organ zlecający',v('organ')],['Rodzaj oględzin',v('rodzaj')],['Data i godzina',(plDate(S.f.data)||'—')+(godz?', godz. '+godz:'')],['Miejsce',v('miejsce')+(S.f.gps?'\nGPS: '+S.f.gps:'')],['Oględziny wykonał',v('wykonal')],['Osoby obecne',v('obecni')]]}]});
  secs.push({h:'Dokumenty i numery',b:[{kv:[['Numer rejestracyjny',v('rej')],['Numer VIN',v('vin')],['Marka / producent',v('marka')+(S.f.marka&&S.f.marka===S.f._auto_marka?' (z VIN)':'')],['Kraj producenta (wg VIN)',v('vin_kraj')],['Rok modelowy',v('rok_mod')+(S.f.rok_mod&&S.f.rok_mod===S.f._auto_rok_mod?' (z VIN)':'')],['Model, wersja',v('model')],['Data pierwszej rejestracji',v('data_1rej')],['Zdjęcie dowodu rejestracyjnego',hasDowod()?'tak':'nie']]}]});
- const mb=[{kv:[['Raport NexPTG',nx?nexNames.join(', ')+' – plik(i) przekazane razem z protokołem':(S.f.brak_nex?'brak – pomiary ręczne':'brak')]]}];
+ const NX=nx&&!S.f.brak_nex?nexData():null;
+ const mb=[{kv:[['Raport NexPTG',nx?nexNames.join(', ')+' – plik(i) przekazane razem z protokołem':(S.f.brak_nex?'brak – pomiary ręczne':'brak')]].concat(NX?[['Miernik / data pomiaru',[R0(NX.info.sn,'NexPTG '+NX.info.sn),NX.info.data].filter(Boolean).join(', ')||'—'],['Pojazd w raporcie NexPTG',[NX.veh.marka,NX.veh.model,NX.veh.vin?'VIN '+NX.veh.vin:''].filter(Boolean).join(' ')||'—']]:[])}];
+ if(NX){if(NX.ext.length){mb.push({nex:NX},{inNex:1,tab:{head:['Ocena (kolor)','Zakres'],w:[1.4,1],rows:nexLegend(NX)}});
+   mb.push({p:'Pomiary zewnętrzne [µm] – kolor elementu wg najwyższego pomiaru:',small:1},{tab:{head:['Element','Podłoże','Min','Maks','Śr.','Ocena','Pomiary'],w:[1.9,.8,.55,.6,.55,1.3,2.6],rows:nexRows(NX,NX.ext)}})}
+  if(NX.int.length)mb.push({p:'Pomiary wewnętrzne [µm]:',small:1},{tab:{head:['Element','Podłoże','Min','Maks','Śr.','Ocena','Pomiary'],w:[1.9,.8,.55,.6,.55,1.3,2.6],rows:nexRows(NX,NX.int,1)}})}
  if(S.f.brak_nex){const pr=PAINT.filter(p=>String(S.paint[p]??'').trim()).map(p=>[p,S.paint[p]+' µm',paintB(S.paint[p])]);
   mb.push(pr.length?{tab:{head:['Element','Grubość powłoki','Ocena'],w:[3,1.4,1.4],rows:pr}}:{p:'Nie mierzono grubości powłoki.'});
   if(S.f.miernik)mb.push({kv:[['Miernik',v('miernik')]]})}
@@ -418,10 +456,10 @@ function buildModel(){
   ['I','Rejestracja w Polsce / import z UE',src('z CEP')],
   ['I','Przebieg – wskazanie drogomierza',isOdo()&&S.f.odo_zegar?fmtKm(S.f.odo_zegar)+' '+(S.f.odo_jedn||'km'):src(ph('p_licznik')?'ze zdjęcia licznika':'BRAK')],
   ['I','Kolor i typ lakieru',src('ze zdjęć pojazdu')],
-  ['I','Opis powłoki lakierowej',nx?src('z raportu NexPTG'):(paintTxt||src('nie mierzono'))],
+  ['I','Opis powłoki lakierowej',NX&&NX.ext.length?'NexPTG – '+nexSummary(NX):nx?src('z raportu NexPTG'):(paintTxt||src('nie mierzono'))],
   ['W','Wyposażenie',S.f.w_inne?'ze zdjęć wnętrza + '+S.f.w_inne:src('ze zdjęć wnętrza i wyposażenia')],
   ['K','Stan utrzymania i dbałość',val('stan','ze zdjęć')],
-  ['K','Wcześniejsze naprawy',(prev.length?prev.map(d=>elName(d.el)).join(', '):'brak śladów na schemacie')+(lak.length?'\nPodwyższona powłoka: '+lak.join(', '):nx?'\n+ odczyt z raportu NexPTG':'')],
+  ['K','Wcześniejsze naprawy',(prev.length?prev.map(d=>elName(d.el)).join(', '):'brak śladów na schemacie')+(lak.length?'\nPodwyższona powłoka: '+lak.join(', '):NX&&NX.ext.some(e=>NEX.elCls(e,NX)>=3)?'\nNexPTG – powłoka nieoryginalna: '+NX.ext.filter(e=>NEX.elCls(e,NX)>=3).map(e=>e.name).join(', '):NX&&NX.ext.length?'\nNexPTG: powłoka w zakresie oryginalnej na wszystkich zmierzonych elementach':nx?'\n+ odczyt z raportu NexPTG':'')],
   ['K','Liczba właścicieli, badania techniczne',src('z CEP')],
   ['K','Serwisowanie',src(ph('p_serwis')?'ze zdjęć książki serwisowej':'brak dokumentów na zdjęciach')],
   ['K','Szczególny charakter eksploatacji',v('eksploatacja')],
@@ -438,9 +476,9 @@ function buildModel(){
 
 /* ---------- podgląd HTML ---------- */
 function modelHTML(M){const cell=c=>c&&typeof c==='object'?(c.it?`<i style="color:var(--mut)">${esc(c.t).replace(/\n/g,'<br>')}</i>`:badgeHTML(c)):esc(c).replace(/\n/g,'<br>');
- const blk=b=>b.kv?`<table class="kv">${b.kv.map(([a,x])=>`<tr><th>${esc(a)}</th><td>${cell(x)}</td></tr>`).join('')}</table>`
+ const blk=b=>b.inNex?'':b.kv?`<table class="kv">${b.kv.map(([a,x])=>`<tr><th>${esc(a)}</th><td>${cell(x)}</td></tr>`).join('')}</table>`
   :b.tab?`<div class="tw"><table><tr>${b.tab.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${b.tab.rows.map(r=>`<tr>${r.map(c=>`<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</table></div>`
-  :b.p?`<p style="margin:0 0 6px${b.small?';font-size:12px;color:var(--mut)':''}">${esc(b.p)}</p>`:b.photos?`<div class="grid">${b.photos.map(p=>`<figure><img src="${p.d}" alt=""><figcaption>${esc(p.cap)}</figcaption></figure>`).join('')}</div>`:'';
+  :b.nex?`<div class="sils">${nexSide(b.nex,'l')}${nexSide(b.nex,'p')}</div><div class="flex">${nexSVG(b.nex)}<div class="tw"><table><tr><th>Ocena (kolor)</th><th>Zakres</th></tr>${nexLegend(b.nex).map(r=>`<tr><td>${cell(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table></div></div>`:b.p?`<p style="margin:0 0 6px${b.small?';font-size:12px;color:var(--mut)':''}">${esc(b.p)}</p>`:b.photos?`<div class="grid">${b.photos.map(p=>`<figure><img src="${p.d}" alt=""><figcaption>${esc(p.cap)}</figcaption></figure>`).join('')}</div>`:'';
  return `<div class="rep"><div class="lh"><img src="icons/baner.jpg" alt="${esc(CFG.firm)} – ${esc(CFG.firm2)}"></div><div class="lhc">${esc(CFG.line1)}<br>${esc(CFG.addr)} · ${esc(CFG.contact)}</div>
  <h1>${M.title}</h1><div class="sub">${esc(M.sub)}</div>
  ${M.secs.map((s,i)=>{const bs=s.b;if(bs[0]&&bs[0].car)return `<h4>${i+1}. ${esc(s.h)}</h4><div class="flex">${carSVG()}${blk(bs[1])}</div>${bs.slice(2).map(blk).join('')}`;return `<h4>${i+1}. ${esc(s.h)}</h4>${bs.map(blk).join('')}`}).join('')}
@@ -455,22 +493,24 @@ function showReport(){const vs=visSteps();const miss=vs.map(i=>({s:STEPS[i],m:mi
 function hideReport(){$('#report').style.display='none';$('#main').style.display='';$('#nav').style.display='';render()}
 
 /* ---------- PDF (pdfmake) ---------- */
-const COL={ok:'#1f9d55',warn:'#cf8500',bad:'#d64545',na:'#c3cad3'},NAVY='#111111',YEL='#ffed00';
+const COL={ok:'#1f9d55',warn:'#cf8500',bad:'#d64545',na:'#c3cad3',n0:'#c3cad3',n1:'#e9df28',n2:'#55d37a',n3:'#deb50a',n4:'#ec4a08',n5:'#af0025'},DARKB=new Set(['n1','n2','n3']),NAVY='#111111',YEL='#ffed00';
 let BANNER=null;
 async function loadBanner(){try{const r=await fetch('icons/baner.jpg');if(!r.ok)return;const d=await readDataURL(await r.blob());BANNER={d,w:1600,h:178}}catch(e){}}
 const gridL={hLineColor:()=>'#cfd6de',vLineColor:()=>'#cfd6de',hLineWidth:()=>.6,vLineWidth:()=>.6,paddingLeft:()=>5,paddingRight:()=>5,paddingTop:()=>3,paddingBottom:()=>3};
 const chunk=(a,n)=>{const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o};
 async function buildPDF(M){if(!window.pdfMake)throw new Error('Brak biblioteki PDF');
  const car=M.secs.some(s=>s.b[0]&&s.b[0].car)?await carPNG():null;
- const cell=c=>c&&typeof c==='object'?(c.it?{text:c.t,italics:true,color:'#647181'}:{text:c.t,color:'#fff',fillColor:COL[c.b],bold:true,fontSize:8,alignment:'center'}):{text:String(c??'')};
+ const nexB=M.secs.flatMap(s=>s.b).find(b=>b.nex);const nexP=nexB?await svgPNG(nexSVG(nexB.nex,400),400,828):null;const nexL=nexB?await svgPNG(nexSide(nexB.nex,'l',{w:800,bg:1}),800,308):null,nexR=nexB?await svgPNG(nexSide(nexB.nex,'p',{w:800,bg:1}),800,308):null;
+ const cell=c=>c&&typeof c==='object'?(c.it?{text:c.t,italics:true,color:'#647181'}:{text:c.t,color:DARKB.has(c.b)?'#111':'#fff',fillColor:COL[c.b],bold:true,fontSize:8,alignment:'center'}):{text:String(c??'')};
  const ww=w=>{const s=w.reduce((a,b)=>a+b,0);return w.map(x=>(x/s*100).toFixed(2)+'%')};
  const blk=b=>b.kv?{table:{widths:['36%','*'],body:b.kv.map(([a,x])=>[{text:a,bold:true,fillColor:'#f0f3f6'},cell(x)])},layout:gridL,margin:[0,0,0,6]}
   :b.tab?{table:{headerRows:1,widths:ww(b.tab.w),body:[b.tab.head.map(h=>({text:h,bold:true,fillColor:'#f0f3f6'}))].concat(b.tab.rows.map(r=>r.map(cell)))},layout:gridL,margin:[0,0,0,6]}
   :b.p?{text:b.p,margin:[0,0,0,6],fontSize:b.small?8:undefined,color:b.small?'#647181':undefined}
-  :b.photos?{table:{widths:['50%','50%'],dontBreakRows:true,body:chunk(b.photos,2).map(r=>[0,1].map(i=>r[i]?{stack:[{image:r[i].d,fit:[248,186],alignment:'center'},{text:r[i].cap,fontSize:8,color:'#647181',margin:[0,2,0,8]}]}:{text:''}))},layout:'noBorders'}:{text:''};
+  :b.nex?{text:''}:b.photos?{table:{widths:['50%','50%'],dontBreakRows:true,body:chunk(b.photos,2).map(r=>[0,1].map(i=>r[i]?{stack:[{image:r[i].d,fit:[248,186],alignment:'center'},{text:r[i].cap,fontSize:8,color:'#647181',margin:[0,2,0,8]}]}:{text:''}))},layout:'noBorders'}:{text:''};
  const content=[{text:M.title,fontSize:17,bold:true,alignment:'center',margin:[0,0,0,2]},{text:M.sub,alignment:'center',color:'#647181',margin:[0,0,0,10]}];
  M.secs.forEach((s,i)=>{content.push({table:{widths:['*'],body:[[{text:`${i+1}. ${s.h}`,color:YEL,bold:true,fillColor:NAVY}]]},layout:{hLineWidth:()=>0,vLineWidth:()=>0,paddingLeft:()=>6,paddingTop:()=>3,paddingBottom:()=>3},margin:[0,10,0,6],headlineLevel:1});
-  if(s.b[0]&&s.b[0].car&&car){content.push({columns:[{image:car.d,width:110},{width:'*',stack:[blk(s.b[1])]}],columnGap:12});s.b.slice(2).forEach(b=>content.push(blk(b)))}
+  const ni=s.b.findIndex(b=>b.nex);if(ni>=0&&nexP&&s.b[ni+1]&&s.b[ni+1].tab){s.b.slice(0,ni).forEach(b=>content.push(blk(b)));if(nexL&&nexR)content.push({columns:[{image:nexL.d,width:252},{image:nexR.d,width:252}],columnGap:11,margin:[0,4,0,6],unbreakable:true});content.push({columns:[{image:nexP.d,width:90},{width:'*',stack:[blk(s.b[ni+1])]}],columnGap:14,margin:[0,2,0,6],unbreakable:true});s.b.slice(ni+2).forEach(b=>content.push(blk(b)))}
+  else if(s.b[0]&&s.b[0].car&&car){content.push({columns:[{image:car.d,width:110},{width:'*',stack:[blk(s.b[1])]}],columnGap:12});s.b.slice(2).forEach(b=>content.push(blk(b)))}
   else s.b.forEach(b=>{if(!b.car)content.push(blk(b))})});
  content.push({columns:M.sigs.map(g=>({width:'*',stack:[g.refused?{text:'odmowa podpisu',italics:true,color:COL.bad,alignment:'center',margin:[0,22,0,22]}:g.img?{image:g.img,fit:[160,60],alignment:'center'}:{text:' ',margin:[0,0,0,60]},{canvas:[{type:'line',x1:10,y1:2,x2:150,y2:2,lineWidth:.6,lineColor:'#777'}],alignment:'center'},{text:g.label,fontSize:8,color:'#647181',alignment:'center'}]})),columnGap:10,margin:[0,24,0,0],unbreakable:true});
  const dd={pageSize:'A4',pageMargins:[40,BANNER?104:72,40,46],defaultStyle:{fontSize:9.5,lineHeight:1.15},
@@ -626,13 +666,17 @@ document.addEventListener('input',e=>{const t=e.target;if(t.closest('#sheet')&&s
 document.addEventListener('change',async e=>{const t=e.target;if(t.closest('#sheet')&&sheetMode==='settings')return;
  if(t.type==='checkbox'||t.type==='radio'){const g=t.closest('.checks');if(g)g.querySelectorAll('label').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked))}
  if(t.dataset.single){S.f[t.dataset.single]=t.checked;clearErr(t.dataset.single);save();if(t.dataset.single==='brak_nex')render();else updateChips()}
- if(t.dataset.k==='rodzaj'){render()}
+ if(t.dataset.k==='rodzaj'||t.dataset.k==='nadwozie'){render()}
  if(t.dataset.sgref){const g=S.sigs.find(x=>x.id===t.dataset.sgref);if(g){g.refused=t.checked;if(t.checked)g.img='';save();render()}}
  if(t.name==='dtype')$('#f_dtype').classList.remove('err');
  if(t.classList.contains('phin')){const key=t.dataset.slotk,files=[...t.files],cam=t.hasAttribute('capture');t.value='';if(!files.length)return;toast('Przetwarzanie…');
   if(cam&&CFG.savePhotos)files.forEach((fl,n)=>{if(!/^image\//.test(fl.type))return;const ts=new Date().toTimeString().slice(0,8).replace(/:/g,'');dl(fl,`POP_${safe(S.f.sprawa)||'bez_sygnatury'}_${key}_${today()}_${ts}${n?'_'+n:''}.jpg`)});
-  for(const fl of files){try{const id=uid();const d=fl.type==='application/pdf'?await readDataURL(fl):await resizeFile(fl);DB.put(id,d);S.fn[id]=fl.name;(S.ph[key]=S.ph[key]||[]).push(id)}catch(err){toast('Nie udało się wczytać pliku')}}
-  refreshKey(key);toast('Dodano')}});
+  const pdfs=[];for(const fl of files){try{const id=uid();const d=fl.type==='application/pdf'?await readDataURL(fl):await resizeFile(fl);DB.put(id,d);S.fn[id]=fl.name;(S.ph[key]=S.ph[key]||[]).push(id);if(key==='f_nexptg'&&fl.type==='application/pdf')pdfs.push([id,d])}catch(err){toast('Nie udało się wczytać pliku')}}
+  refreshKey(key);toast('Dodano');if(pdfs.length)nexRead(pdfs)}});
+async function nexRead(list){if(!window.NEX)return;S.nex=S.nex||{};S.nexBusy=1;render();let ok=0;
+ for(const[id,d]of list){try{const R=await NEX.parse(d);if(R.ext.length||R.int.length){S.nex[id]=R;ok++}}catch(e){console.warn('NexPTG',e)}}
+ S.nexBusy=0;const R=nexData();if(R){const V=R.veh;const fill=(k,x)=>{if(x&&!String(S.f[k]||'').trim()){S.f[k]=x;S.f['_nex_'+k]=x}};fill('vin',V.vin);fill('marka',V.marka);fill('model',V.model)}
+ save();render();toast(ok?'Odczytano raport NexPTG':'Nie odczytano pomiarów z pliku – zostanie dołączony jako załącznik',3600)}
 document.addEventListener('click',async e=>{const menu=$('#menu');
  const tc=e.target.closest('[data-tcopy]');if(tc){copyTire(tc.dataset.tcopy);return}
  if(menu.classList.contains('show')&&!e.target.closest('#menu')&&!e.target.closest('#menuBtn'))menu.classList.remove('show');

@@ -82,6 +82,10 @@ nav.bottom .in{max-width:760px;margin:0 auto;display:flex;gap:10px}
 .ptable input.tl{text-align:left}
 .badge{display:inline-block;min-width:84px;text-align:center;font-size:11px;font-weight:700;border-radius:10px;padding:3px 6px;color:#fff;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .b-ok{background:var(--ok)}.b-warn{background:var(--warn)}.b-bad{background:var(--bad)}.b-na{background:#c3cad3}
+.b-n0{background:#c3cad3;color:#111}.b-n1{background:#e9df28;color:#111}.b-n2{background:#55d37a;color:#111}.b-n3{background:#deb50a;color:#111}.b-n4{background:#ec4a08}.b-n5{background:#af0025}
+.sils{display:grid;grid-template-columns:1fr;gap:4px;margin:4px 0 10px}.sils svg{width:100%;height:auto}@media(min-width:700px){.sils{grid-template-columns:1fr 1fr}}
+.nexf{display:flex;gap:12px;align-items:flex-start}.nexf .carsvg{width:120px;flex:none}.nexf>div{flex:1;min-width:0}.nexf .ptable td{font-size:12.5px}
+@media(max-width:420px){.nexf .carsvg{width:96px}}
 .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:10px;align-items:center}
 .carwrap{display:flex;justify-content:center}
 .carsvg{width:100%;max-width:290px;height:auto;touch-action:manipulation}
@@ -191,6 +195,8 @@ header{border-bottom:4px solid var(--yel)}
 <script src="art.js"></script>
 <script src="art2.js"></script>
 <script src="vin.js"></script>
+<script src="sil.js"></script>
+<script src="nex.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
