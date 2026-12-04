@@ -1,6 +1,6 @@
 // Service worker: aplikacja działa offline. Po aktualizacji plików zmień VERSION.
-const VERSION='ca-pop-1.1.1';
-const SHELL=['./','index.html','app.js','manifest.webmanifest','vendor/pdfmake.min.js','vendor/vfs_fonts.js','vendor/docx.iife.js','icons/icon-192.png','icons/icon-512.png','art.js','art2.js','icons/baner.jpg','icons/logo.jpg'];
+const VERSION='ca-pop-1.1.2';
+const SHELL=['./','index.html','app.js','manifest.webmanifest','vendor/pdfmake.min.js','vendor/vfs_fonts.js','icons/icon-192.png','icons/icon-512.png','art.js','art2.js','vin.js','icons/baner.jpg','icons/logo.jpg'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);if(u.origin!==location.origin)return;
