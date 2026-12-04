@@ -3,7 +3,7 @@
    podpisy osób obecnych, GPS, opcjonalnie strefa korelacji i krok „Drogomierz”. */
 'use strict';
 (()=>{
-const APP_VER='1.1.3';
+const APP_VER='1.1.4';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -19,9 +19,9 @@ const KEY='ca_pop_v11',CFGKEY='ca_protokol_cfg';
 const DEF_CFG={mode:'gas',url:'',token:'',folder:'{rok}/{sygnatura}_{rej}',
  expert:'',firm:'CRASH AUTOMOTIVE',firm2:'Biuro Ekspertyz Sądowych',
  line1:'mgr inż. Marcin Paluch · rzeczoznawca samochodowy RS001756',addr:'ul. Rybitwy 22 lok. 227, 30-722 Kraków',
- contact:'tel. +48 731 226 885 · biuro@crashautomotive.pl',formats:{pdf:true,docx:false,json:true},savePhotos:true};
+ contact:'tel. +48 731 226 885 · biuro@crashautomotive.pl',formats:{pdf:true,docx:false,json:true},savePhotos:false,sendPhotos:true};
 let CFG=structuredClone(DEF_CFG);
-try{const c=JSON.parse(localStorage.getItem(CFGKEY)||'{}');Object.assign(CFG,c);CFG.formats={...DEF_CFG.formats,...(c.formats||{})}}catch(e){}
+try{const c=JSON.parse(localStorage.getItem(CFGKEY)||'{}');Object.assign(CFG,c);CFG.formats={...DEF_CFG.formats,...(c.formats||{})};if(c.sendPhotos===undefined){CFG.sendPhotos=true;CFG.savePhotos=false}}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem(CFGKEY,JSON.stringify(CFG))}catch(e){}};
 
 /* ---------- definicja protokołu (wzorowana na oknach Info-Ekspert) ---------- */
@@ -592,14 +592,16 @@ async function uploadFile(folder,f){
   const j=await r.json().catch(()=>({ok:false,error:'Nieczytelna odpowiedź serwera (HTTP '+r.status+')'}));if(!j.ok)throw new Error(j.error||'Błąd serwera');return j}
  const fd=new FormData();fd.append('token',CFG.token);fd.append('folder',folder);fd.append('file',f.blob,f.name);
  const r=await fetch(CFG.url,{method:'POST',body:fd});const j=await r.json().catch(()=>({ok:false,error:'HTTP '+r.status}));if(!r.ok||!j.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+async function queuePhotos(imgs){const it={id:uid(),kind:'photo',created:Date.now(),label:'Zdjęcia z aparatu · '+([S.f.sprawa,S.f.rej].filter(Boolean).join(' · ')||'bez sygnatury'),folder:(folderPath()+'/zdjecia_tel/'+today()).split('/').filter(Boolean).join('/'),files:imgs.map(x=>({name:x.name,blob:x.blob,size:x.blob.size,sent:false})),status:'pending',err:''};
+ await OB.put(it);updateObBadge();processOutbox()}
 let sending=false;
 async function processOutbox(manual){if(sending||!CFG.url)return;if(!navigator.onLine){if(manual)toast('Brak internetu – wyślę, gdy wróci połączenie');return}
- sending=true;let okN=0,errN=0;
+ sending=true;let okN=0,errN=0,phN=0;
  try{for(const it of OB.mem.filter(x=>x.status!=='sent')){try{for(const f of it.files){if(f.sent)continue;const j=await uploadFile(it.folder,f);f.sent=true;f.path=j.path||'';await OB.put(it)}
-    it.status='sent';it.sentAt=Date.now();it.err='';it.files.forEach(f=>delete f.blob);await OB.put(it);okN++}
+    it.status='sent';it.sentAt=Date.now();it.err='';it.files.forEach(f=>delete f.blob);if(it.kind==='photo'){await OB.del(it.id);phN+=it.files.length}else{await OB.put(it);okN++}}
    catch(e){it.status='error';it.err=e.message||String(e);it.tries=(it.tries||0)+1;await OB.put(it);errN++}}}
  finally{sending=false;updateObBadge();if(sheetMode==='outbox')openOutbox()}
- if(okN)toast(`Wysłano ${okN} protokół(y) na serwer`);else if(errN&&manual)toast('Nie udało się wysłać – szczegóły w kolejce',4000)}
+ if(okN)toast(`Wysłano ${okN} protokół(y) na serwer`);else if(phN&&manual)toast(`Wysłano zdjęcia na serwer (${phN})`);else if(errN&&manual)toast('Nie udało się wysłać – szczegóły w kolejce',4000)}
 function updateObBadge(){const p=OB.mem.filter(x=>x.status!=='sent'),c=$('#obCnt');c.hidden=!p.length;c.textContent=p.length;c.classList.toggle('err',p.some(x=>x.status==='error'))}
 const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' kB';
 function openOutbox(){sheetMode='outbox';const L=OB.mem;
@@ -621,7 +623,7 @@ function openSettings(){sheetMode='settings';const c=CFG;
  <div class="f"><label class="l">Kod dostępu (osobisty)</label><input type="password" id="s_token" value="${esc(c.token)}" autocomplete="off"></div>
  <div class="f"><label class="l">Wzór katalogu</label><input type="text" id="s_folder" value="${esc(c.folder)}"><div class="hint">Dostępne: {rok} {miesiac} {data} {sygnatura} {rej} {vin}</div></div>
  <div class="f"><label class="l">Pliki do wysłania</label><div class="checks">${[['pdf','PDF'],['json','Dane (.json)']].map(([k,n])=>`<label class="${c.formats[k]?'on':''}"><input type="checkbox" id="s_f_${k}" ${c.formats[k]?'checked':''}> ${n}</label>`).join('')}</div><div class="hint">Raport NexPTG wysyła się zawsze, jeśli został dołączony.</div></div>
- <div class="f"><div class="checks"><label class="${c.savePhotos?'on':''}"><input type="checkbox" id="s_savePhotos" ${c.savePhotos?'checked':''}> Zapisuj kopię zdjęć z aparatu w telefonie (folder Pobrane / Download)</label></div></div>
+ <div class="f"><div class="checks"><label class="${c.sendPhotos?'on':''}"><input type="checkbox" id="s_sendPhotos" ${c.sendPhotos?'checked':''}> Wysyłaj od razu każde zdjęcie z aparatu na serwer (katalog protokołu / zdjecia_tel / data)</label><label class="${c.savePhotos?'on':''}"><input type="checkbox" id="s_savePhotos" ${c.savePhotos?'checked':''}> Zapisuj też kopię zdjęć w telefonie (folder Pobrane / Download)</label></div></div>
  <div class="sbtns" style="margin-top:0"><button type="button" class="btn sec sm" id="s_test">Sprawdź połączenie</button><span class="hint" id="s_testres"></span></div>
  <h4>Oglądający i nagłówek raportu</h4>
  <div class="f"><label class="l">Domyślnie „Oględziny wykonał”</label><input type="text" id="s_expert" value="${esc(c.expert)}"></div>
@@ -634,7 +636,7 @@ function openSettings(){sheetMode='settings';const c=CFG;
  sheet.querySelectorAll('.checks input').forEach(i=>i.addEventListener('change',()=>i.closest('label').classList.toggle('on',i.checked)));
  ov.classList.add('show')}
 function readSettings(){const g=id=>$('#'+id).value.trim();CFG.mode=g('s_mode');CFG.url=g('s_url');CFG.token=$('#s_token').value.trim();CFG.folder=g('s_folder')||DEF_CFG.folder;
- ['expert','firm','firm2','line1','addr','contact'].forEach(k=>CFG[k]=g('s_'+k));CFG.formats={pdf:$('#s_f_pdf').checked,docx:false,json:$('#s_f_json').checked};CFG.savePhotos=$('#s_savePhotos').checked;saveCfg()}
+ ['expert','firm','firm2','line1','addr','contact'].forEach(k=>CFG[k]=g('s_'+k));CFG.formats={pdf:$('#s_f_pdf').checked,docx:false,json:$('#s_f_json').checked};CFG.savePhotos=$('#s_savePhotos').checked;CFG.sendPhotos=$('#s_sendPhotos').checked;saveCfg()}
 async function testConn(){readSettings();const r=$('#s_testres');if(!CFG.url){r.textContent='Podaj adres serwera';return}r.textContent='Sprawdzam…';
  try{let j;if(CFG.mode==='gas'){const res=await fetch(CFG.url,{method:'POST',body:JSON.stringify({action:'ping',token:CFG.token}),headers:{'Content-Type':'text/plain;charset=utf-8'}});j=await res.json()}
   else{const fd=new FormData();fd.append('token',CFG.token);fd.append('action','ping');const res=await fetch(CFG.url,{method:'POST',body:fd});j=await res.json()}
@@ -670,7 +672,9 @@ document.addEventListener('change',async e=>{const t=e.target;if(t.closest('#she
  if(t.dataset.sgref){const g=S.sigs.find(x=>x.id===t.dataset.sgref);if(g){g.refused=t.checked;if(t.checked)g.img='';save();render()}}
  if(t.name==='dtype')$('#f_dtype').classList.remove('err');
  if(t.classList.contains('phin')){const key=t.dataset.slotk,files=[...t.files],cam=t.hasAttribute('capture');t.value='';if(!files.length)return;toast('Przetwarzanie…');
-  if(cam&&CFG.savePhotos)files.forEach((fl,n)=>{if(!/^image\//.test(fl.type))return;const ts=new Date().toTimeString().slice(0,8).replace(/:/g,'');dl(fl,`POP_${safe(S.f.sprawa)||'bez_sygnatury'}_${key}_${today()}_${ts}${n?'_'+n:''}.jpg`)});
+  if(cam){const ts=new Date().toTimeString().slice(0,8).replace(/:/g,''),imgs=files.filter(fl=>/^image\//.test(fl.type)).map((fl,n)=>({name:`POP_${safe(S.f.sprawa)||'bez_sygnatury'}_${safe(S.f.rej)||'bez_rej'}_${key.replace(/^f_/,'')}_${today()}_${ts}${n?'_'+n:''}.jpg`,blob:fl}));
+   if(CFG.savePhotos)imgs.forEach(x=>dl(x.blob,x.name));
+   if(CFG.sendPhotos&&imgs.length)queuePhotos(imgs)}
   const pdfs=[];for(const fl of files){try{const id=uid();const d=fl.type==='application/pdf'?await readDataURL(fl):await resizeFile(fl);DB.put(id,d);S.fn[id]=fl.name;(S.ph[key]=S.ph[key]||[]).push(id);if(key==='f_nexptg'&&fl.type==='application/pdf')pdfs.push([id,d])}catch(err){toast('Nie udało się wczytać pliku')}}
   refreshKey(key);toast('Dodano');if(pdfs.length)nexRead(pdfs)}});
 async function nexRead(list){if(!window.NEX)return;S.nex=S.nex||{};S.nexBusy=1;render();let ok=0;
@@ -690,7 +694,7 @@ document.addEventListener('click',async e=>{const menu=$('#menu');
  if(t.dataset.delodo){S.odo=S.odo.filter(x=>x.id!==t.dataset.delodo);render();return}
  if(t.dataset.sigclr){const c=document.querySelector(`canvas[data-sig="${t.dataset.sigclr}"]`);if(c&&c._clear)c._clear();updateChips();return}
  if(t.dataset.sgdel){S.sigs=S.sigs.filter(x=>x.id!==t.dataset.sgdel);render();return}
- if(t.dataset.obdel){const it=OB.mem.find(x=>x.id===t.dataset.obdel);const go=async()=>{await OB.del(it.id);updateObBadge();openOutbox()};if(it&&it.status!=='sent')confirmSheet('Usunąć z kolejki?','Pliki tego protokołu nie zostały jeszcze wysłane i zostaną usunięte z telefonu.','Usuń',go);else go();return}
+ if(t.dataset.obdel){const it=OB.mem.find(x=>x.id===t.dataset.obdel);const go=async()=>{await OB.del(it.id);updateObBadge();openOutbox()};if(it&&it.status!=='sent')confirmSheet('Usunąć z kolejki?',it.kind==='photo'?'Te zdjęcia nie zostały jeszcze wysłane na serwer. Zostają w protokole w telefonie, ale nie trafią do katalogu zdjecia_tel.':'Pliki tego protokołu nie zostały jeszcze wysłane i zostaną usunięte z telefonu.','Usuń',go);else go();return}
  if(t.dataset.obdl){const it=OB.mem.find(x=>x.id===t.dataset.obdl);if(it)it.files.forEach(f=>f.blob&&dl(f.blob,f.name));return}
  if(t.dataset.a){menu.classList.remove('show');const a=t.dataset.a;
   if(a==='demo')confirmSheet('Dane przykładowe','Obecne dane protokołu zostaną zastąpione przykładowymi.','Wczytaj',demo);
