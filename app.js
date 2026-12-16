@@ -3,7 +3,7 @@
    podpisy osób obecnych, GPS, opcjonalnie strefa korelacji i krok „Drogomierz”. */
 'use strict';
 (()=>{
-const APP_VER='1.1.5';
+const APP_VER='1.2.0';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -21,6 +21,7 @@ const DEF_CFG={mode:'gas',url:'',token:'',folder:'{rok}/{sygnatura}_{rej}',
  line1:'mgr inż. Marcin Paluch · rzeczoznawca samochodowy RS001756',addr:'ul. Rybitwy 22 lok. 227, 30-722 Kraków',
  contact:'tel. +48 731 226 885 · biuro@crashautomotive.pl',formats:{pdf:true,docx:false,json:true},savePhotos:false,sendPhotos:true};
 let CFG=structuredClone(DEF_CFG);
+const isExpert=()=>CFG.mode==='nas';
 try{const c=JSON.parse(localStorage.getItem(CFGKEY)||'{}');Object.assign(CFG,c);CFG.formats={...DEF_CFG.formats,...(c.formats||{})};if(c.sendPhotos===undefined){CFG.sendPhotos=true;CFG.savePhotos=false}}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem(CFGKEY,JSON.stringify(CFG))}catch(e){}};
 
@@ -78,36 +79,44 @@ const STEPS=[
    {k:'miejsce',l:'Miejsce oględzin',t:'place',ph:'adres / parking / warsztat'},
    {k:'wykonal',l:'Oględziny wykonał',t:'text',req:1},
    {k:'obecni',l:'Osoby obecne',t:'text',ph:'opcjonalnie'}]}]},
- {title:'Dokumenty i numery',custom:'cep',ie:'I – Dane identyfikacyjne (+ dane z CEP)',tip:['Najszybciej: sfotografuj dowód rejestracyjny. Biegły odczyta z niego dane i pobierze historię pojazdu z CEP.','Na stronie z danymi właściciela zasłoń imię, nazwisko i adres (palcem lub kartką).','Jeśli nie ma dowodu, wpisz ręcznie 3 pola w czerwonej ramce – bez nich nie da się pobrać danych z CEP.'],
+ {title:'Dokumenty i numery',custom:'cep',ie:'I – Dane identyfikacyjne (+ dane z CEP)',tip:['Najszybciej: sfotografuj z bliska stronę dowodu z kwadratowym kodem (Aztec) – numer rejestracyjny, VIN, marka, model i data 1. rejestracji wpiszą się same.','Na stronie z danymi właściciela zasłoń imię, nazwisko i adres (palcem lub kartką).','Jeśli nie ma dowodu, wpisz ręcznie 3 pola w czerwonej ramce – bez nich nie da się pobrać danych z CEP.'],
   cards:[{h:'Zdjęcia dokumentów i numerów',items:[
-   {k:'p_dowod',l:'Dowód rejestracyjny',ic:'dowod',t:'photos',h:'Strony z danymi pojazdu, ostro, bez odblasków; dane właściciela zasłonięte'},
+   {k:'p_dowod',l:'Dowód rejestracyjny (z kodem Aztec)',ic:'dowod',t:'photos',h:'Najpierw z bliska kwadratowy kod – dane wpiszą się same; potem strony z danymi pojazdu, dane właściciela zasłonięte'},
    {k:'p_tabliczka',l:'Tabliczka znamionowa lub naklejka na słupku B',ic:'tabliczka',t:'photos',req:1,h:'Wszystkie napisy czytelne, bez odblasków'},
-   {k:'p_vin',l:'Numer VIN – pole numerowe (nadwozie, podszybie lub komora silnika)',ic:'vin',t:'photos',req:1,h:'Stały element nadwozia; prostopadle, wszystkie 17 znaków w kadrze'}]}]},
+   {k:'p_vin',l:'Numer VIN – pole numerowe (nadwozie, podszybie lub komora silnika)',ic:'vin',t:'photos',req:1,h:'Stały element nadwozia; prostopadle, wszystkie 17 znaków w kadrze'},
+   {k:'f_cep',l:'Raport z historiapojazdu.gov.pl (PDF lub zrzuty) – jeśli jest',ic:'dowod',t:'file'}]}]},
  {title:'Nadwozie',ie:'I / K – model, wersja, kolor, stan',tip:['Przekątne z 3–4 m, pod kątem ok. 45°, cały pojazd w kadrze – z nich biegły rozpozna model, wersję i kolor.','Aparat na wysokości ok. 1 m, bez obcinania zderzaków i kół.','Szary rysunek na kafelku pokazuje kadr. Dotknij kafelka (＋), aby zrobić zdjęcie; ▤ – wybór z galerii.'],
-  cards:[{h:'Przekątne',items:[
-   {k:'p_pl',l:'Przód – lewa przekątna',ic:'c_pl',t:'photos',req:1},
-   {k:'p_pp',l:'Przód – prawa przekątna',ic:'c_pp',t:'photos',req:1},
-   {k:'p_tl',l:'Tył – lewa przekątna',ic:'c_tl',t:'photos',req:1},
-   {k:'p_tp',l:'Tył – prawa przekątna',ic:'c_tp',t:'photos',req:1}]},
-  {h:'Uzupełniające',items:[
-   {k:'p_przod',l:'Przód na wprost',ic:'c_p',t:'photos'},
-   {k:'p_tyl',l:'Tył na wprost z tablicą rejestracyjną',ic:'c_t',t:'photos'}]}]},
+  cards:[{h:'Obchód (od narożnika LP, przeciwnie do ruchu wskazówek zegara)',items:[
+   {k:'p_pl',l:'1. Narożnik przedni lewy (LP)',ic:'c_pl',t:'photos',req:1},
+   {k:'p_bok_l',l:'2. Bok lewy',ic:'bok_l',t:'photos'},
+   {k:'p_tl',l:'3. Narożnik tylny lewy (LT)',ic:'c_tl',t:'photos',req:1},
+   {k:'p_tyl',l:'4. Tył na wprost z tablicą',ic:'c_t',t:'photos'},
+   {k:'p_tp',l:'5. Narożnik tylny prawy (PT)',ic:'c_tp',t:'photos',req:1},
+   {k:'p_bok_p',l:'6. Bok prawy',ic:'bok_p',t:'photos'},
+   {k:'p_pp',l:'7. Narożnik przedni prawy (PP)',ic:'c_pp',t:'photos',req:1},
+   {k:'p_przod',l:'8. Przód na wprost',ic:'c_p',t:'photos'}]}]},
  {title:'Wnętrze',ie:'W – Wyposażenie, I – przebieg',tip:['Rób zdjęcia tak, by czytelne były przyciski i napisy – z nich biegły rozpozna wyposażenie.','Licznik fotografuj przy pracującym silniku: widać wtedy przebieg i kontrolki.','Nietypowe wyposażenie (hak, dach szklany, TV, kamera) dodaj w polu „Inne wyposażenie”.'],
-  cards:[{h:'Obowiązkowe',items:[
-   {k:'p_licznik',l:'Zegary / licznik przy pracującym silniku',ic:'licznik',t:'photos',req:1,h:'Przebieg i kontrolki czytelne'},
-   {k:'p_kokpit',l:'Kokpit z tylnej kanapy',ic:'kokpit',t:'photos',req:1,h:'Cała deska rozdzielcza z ekranem i kierownicą'},
-   {k:'p_konsola',l:'Konsola środkowa (radio, klimatyzacja)',ic:'konsola',t:'photos',req:1},
-   {k:'p_kierowca',l:'Miejsce kierowcy przez otwarte drzwi',ic:'fotel',t:'photos',req:1,h:'Fotel, boczek drzwi, przyciski regulacji'}]},
-  {h:'Uzupełniające',items:[
-   {k:'p_kierownica',l:'Kierownica z przyciskami',ic:'kierownica',t:'photos'},
-   {k:'p_dzwignia',l:'Dźwignia zmiany biegów',ic:'dzwignia',t:'photos'},
-   {k:'p_pasazer',l:'Miejsce pasażera przez otwarte drzwi',ic:'fotelp',t:'photos'},
-   {k:'p_oparcia',l:'Fotele przednie od tyłu (oparcia)',ic:'oparcia',t:'photos'},
-   {k:'p_kan_l',l:'Tylna kanapa przez lewe tylne drzwi',ic:'kan_l',t:'photos'},
-   {k:'p_kan_p',l:'Tylna kanapa przez prawe tylne drzwi',ic:'kan_p',t:'photos'},
-   {k:'p_kan_przod',l:'Tylna kanapa od przodu',ic:'kan_przod',t:'photos'},
-   {k:'p_dach',l:'Podsufitka / dach',ic:'dach',t:'photos'},
-   {k:'p_bagaznik',l:'Bagażnik i koło zapasowe',ic:'bagaznik',t:'photos'},
+  cards:[{h:'Wnętrze (kolejno: strona kierowcy, tył lewy, tył prawy, strona pasażera)',items:[
+   {k:'p_dl_skos',l:'1. Drzwi kierowcy otwarte – skos 45°',ic:'dl_skos',t:'photos'},
+   {k:'p_kierowca',l:'2. Miejsce kierowcy przez otwarte drzwi',ic:'fotel',t:'photos',req:1,h:'Fotel, boczek drzwi, przyciski regulacji'},
+   {k:'p_deska_l',l:'3. Deska rozdzielcza – skos od strony kierowcy',ic:'deska_l',t:'photos'},
+   {k:'p_kierownica',l:'4. Kierownica z przyciskami',ic:'kierownica',t:'photos'},
+   {k:'p_licznik',l:'5. Zegary / licznik przy pracującym silniku',ic:'licznik',t:'photos',req:1,h:'Przebieg i kontrolki czytelne'},
+   {k:'p_konsola',l:'6. Konsola środkowa (radio, klimatyzacja)',ic:'konsola',t:'photos',req:1},
+   {k:'p_dzwignia',l:'7. Dźwignia zmiany biegów',ic:'dzwignia',t:'photos'},
+   {k:'p_dtl_skos',l:'8. Lewe tylne drzwi otwarte – skos',ic:'dtl_skos',t:'photos'},
+   {k:'p_kan_l',l:'9. Tylna kanapa przez lewe tylne drzwi',ic:'kan_l',t:'photos'},
+   {k:'p_oparcia',l:'10. Fotele przednie od tyłu (oparcia)',ic:'oparcia',t:'photos'},
+   {k:'p_kokpit',l:'11. Kokpit z tylnej kanapy',ic:'kokpit',t:'photos',req:1,h:'Cała deska rozdzielcza z ekranem i kierownicą'},
+   {k:'p_kan_przod',l:'12. Tylna kanapa od przodu',ic:'kan_przod',t:'photos'},
+   {k:'p_bagaznik',l:'13. Bagażnik i koło zapasowe',ic:'bagaznik',t:'photos'},
+   {k:'p_dtp_skos',l:'14. Prawe tylne drzwi otwarte – skos',ic:'dtp_skos',t:'photos'},
+   {k:'p_kan_p',l:'15. Tylna kanapa przez prawe tylne drzwi',ic:'kan_p',t:'photos'},
+   {k:'p_dp_skos',l:'16. Drzwi pasażera otwarte – skos 45°',ic:'dp_skos',t:'photos'},
+   {k:'p_pasazer',l:'17. Miejsce pasażera przez otwarte drzwi',ic:'fotelp',t:'photos'},
+   {k:'p_deska_p',l:'18. Deska rozdzielcza – skos od strony pasażera',ic:'deska_p',t:'photos'},
+   {k:'p_dach',l:'19. Podsufitka / dach',ic:'dach',t:'photos'}]},
+  {h:'Dodatkowe (opcjonalnie)',items:[
    {k:'p_silnik',l:'Komora silnika',ic:'silnik',t:'photos'},
    {k:'p_wyp',l:'Inne wyposażenie (hak, kamera, TV…)',ic:'wyposazenie',t:'photos'},
    {k:'p_serwis',l:'Książka serwisowa / faktury',ic:'serwis',t:'photos'}]}]},
@@ -117,7 +126,11 @@ const STEPS=[
    {k:'brak_nex',l:'Brak raportu NexPTG – wpiszę pomiary ręcznie',t:'check'}]}]},
  {title:'Opony',custom:'tires',ie:'O – ogumienie',tip:['Sfotografuj każde koło: całe koło z felgą i zbliżenie na oznaczenie rozmiaru na boku opony.','Bieżnik mierz w najpłytszym miejscu głównego rowka.','Kolejność jak przy obejściu auta: lewe przednie → prawe przednie → prawe tylne → lewe tylne → zapas. Przy kolejnym kole przycisk „Kopiuj z poprzedniego” przepisze rozmiar, rodzaj, producenta, DOT i felgę.','Jeśli raport NexPTG zawiera pomiar opon, wpisanie bieżnika nie jest wymagane.'],
   cards:[{h:'Zdjęcia kół',items:[
-   {k:'p_kola',l:'Koła i felgi (wszystkie 4)',ic:'opona',t:'photos',h:'Po jednym zdjęciu każdego koła; czytelny rozmiar opony'}]},
+   {k:'p_kolo_pl',l:'Koło przednie lewe',ic:'kolo_l',t:'photos',h:'Całe koło z felgą; czytelny rozmiar opony'},
+   {k:'p_kolo_pp',l:'Koło przednie prawe',ic:'kolo_p',t:'photos'},
+   {k:'p_kolo_tl',l:'Koło tylne lewe',ic:'kolo_l',t:'photos'},
+   {k:'p_kolo_tp',l:'Koło tylne prawe',ic:'kolo_p',t:'photos'},
+   {k:'p_kola',l:'Koła – zdjęcia zbiorcze (starsze protokoły)',ic:'opona',t:'photos',when:()=>ph('p_kola')}]},
    {h:'Uwagi do ogumienia',items:[
    {k:'opony_uwagi',l:'Uwagi ogólne (opcjonalnie)',t:'textarea',ph:'np. różne opony na osi, uszkodzone felgi, brak koła zapasowego'}]}]},
  {title:'Uszkodzenia',custom:'damage',ie:'N – Naprawy / K – wcześniejsze naprawy',tip:['Dotknij element na schemacie – otworzy się karta. Elementy spoza schematu (koła, podłużnice, zawieszenie) dodasz przyciskiem pod schematem.','Rozróżniaj aktualne uszkodzenia od śladów wcześniejszych napraw – to dwie różne korekty w wycenie.','Na zdjęciu wskaż uszkodzenie strzałką (naklejka Specmot): ujęcie ogólne i zbliżenie.']},
@@ -127,16 +140,34 @@ const STEPS=[
    {k:'tester',l:'Tester diagnostyczny (model, wersja)',t:'text',ph:'np. AUTEL MaxiSys …'},
    {k:'p_odo_tester',l:'Ekrany testera z odczytami',ic:'tester',t:'photos',req:1},
    {k:'uwagi_odo',l:'Uwagi',t:'textarea'}]}]},
- {title:'Zakończenie',custom:'sig',ie:'K – Korekty',tip:['Pytania są opcjonalne – odpowiedz, jeśli wiesz.','Osoby obecne mogą podpisać protokół palcem; odmowę podpisu zaznacz.','Po podpisie „Zakończ i wyślij” – pliki trafią do kolejki i wyślą się, gdy będzie internet.'],
+ {title:'Korekty',custom:'kor',ie:'K – Korekty',tip:['Przy każdej korekcie wybierz, co stwierdzono – aplikacja podpowie wartość % w zakresie dopuszczalnym w Info-Ekspert.','Propozycję % możesz zmienić; pole puste = przyjęta podpowiedź. Ostateczną wartość ustala biegły.','Korekty, których nie da się ocenić na miejscu, zostaw puste – biegły uzupełni je w biurze (np. z CEP).'],cards:[]},
+ {title:'Zakończenie',custom:'sig',ie:'—',tip:['Pytania są opcjonalne – odpowiedz, jeśli wiesz.','Osoby obecne mogą podpisać protokół palcem; odmowę podpisu zaznacz.','Po podpisie „Zatwierdź i wyślij” – pliki trafią do kolejki i wyślą się, gdy będzie internet.'],
   cards:[{h:'Krótkie pytania',items:[
-   {k:'stan',l:'Ogólny stan utrzymania',t:'select',o:['Bardzo dobry','Dobry','Przeciętny','Zły']},
-   {k:'eksploatacja',l:'Szczególny charakter eksploatacji',t:'select',o:['Brak / nie wiadomo','Taxi / przewóz osób','Nauka jazdy','Wypożyczalnia','Leasing / flota','Pojazd uprzywilejowany']},
    {k:'silnik',l:'Praca silnika',t:'select',o:['Pracuje równo','Pracuje nierówno','Nie uruchamia się','Nie sprawdzano']},
    {k:'w_inne',l:'Wyposażenie niewidoczne na zdjęciach',t:'text',ph:'np. podgrzewana szyba'},
    {k:'uwagi_konc',l:'Uwagi',t:'textarea',ph:'np. informacje od właściciela, rozbieżności VIN, wycieki'},
    {k:'zastrz',l:'Zastrzeżenia / oświadczenia stron',t:'textarea',ph:'opcjonalnie'},
    {k:'godz_konca',l:'Godzina zakończenia',t:'time'}]}]}
 ];
+const KOR=[
+ {id:'stan',f:'stan',n:'Stan utrzymania i dbałość o pojazd',r:[-5,5],o:[['Bardzo dobry',3],['Dobry',0],['Przeciętny',-2],['Zły',-5]]},
+ {id:'napr',n:'Korekta z tytułu wcześniejszych napraw',r:[-15,5],o:[['Brak śladów napraw',0],['Naprawy drobne, wykonane prawidłowo',-5],['Naprawy poważne, wykonane prawidłowo',-10],['Naprawy wykonane nieprawidłowo',-15]]},
+ {id:'wlasc',n:'Liczba właścicieli lub użytkowników',r:[-5,0],o:[['1',0],['2',-2],['3',-4],['4 i więcej',-5]]},
+ {id:'serwis',n:'Serwisowanie pojazdu',r:[-5,5],o:[['Pełna dokumentacja serwisowa (ASO)',5],['Dokumentacja częściowa',0],['Brak dokumentacji',-3]]},
+ {id:'eksp',f:'eksploatacja',n:'Szczególny charakter eksploatacji',r:[-10,0],o:[['Brak / nie wiadomo',0],['Taxi / przewóz osób',-10],['Nauka jazdy',-10],['Wypożyczalnia',-5],['Leasing / flota',-3],['Pojazd uprzywilejowany',-10]]},
+ {id:'dealer',n:'Od dealera, potwierdzony stan techniczny / dodatkowa gwarancja',r:[0,10],o:[['Nie',0],['Tak – potwierdzony stan techniczny',5],['Tak – dodatkowa gwarancja',10]]},
+ {id:'ue',n:'Indywidualny zakup za granicą (z UE)',r:[-4,0],o:[['Nie – pojazd z polskiej sieci',0],['Tak – import indywidualny z UE',-4]]},
+ {id:'kier',n:'Kierownica z prawej strony',r:[-65,-25],o:[['Nie',0],['Tak',null]]},
+ {id:'cechy',n:'Nieoryginalność cech identyfikacyjnych',r:[-20,0],o:[['Oryginalne',0],['Nieoryginalne / wtórnie nabite',null]]}];
+const korObs=k=>k.f?S.f[k.f]||'':((S.kor||{})[k.id]||{}).obs||(k.id==='wlasc'?S.f.cep_wlasc||'':'');
+const korHint=k=>{const o=k.o.find(x=>x[0]===korObs(k));return o?o[1]:null};
+const korPct=k=>{const v=((S.kor||{})[k.id]||{}).pct;return v!==undefined&&v!==''?Number(v):korHint(k)};
+const rng=r=>r[0]===-r[1]?'±'+r[1]+'%':r.map(x=>(x>0?'+':'')+x+'%').join(' … ');
+function korHTML(){return KOR.map(k=>{const obs=korObs(k),h=korHint(k),c=(S.kor||{})[k.id]||{};
+ return `<div class="card"><h3>${esc(k.n)}</h3><div class="hint" style="margin:-6px 0 10px">Zakres w Info-Ekspert: ${rng(k.r)}</div>
+ <div class="f"><label class="l">Co stwierdzono</label><select data-kor="${k.id}.obs"><option value="">— nie oceniono —</option>${k.o.map(x=>`<option ${x[0]===obs?'selected':''}>${esc(x[0])}</option>`).join('')}</select></div>
+ <div class="row2"><div class="f"><label class="l">Propozycja [%]</label><input type="number" step="1" inputmode="numeric" data-kor="${k.id}.pct" min="${k.r[0]}" max="${k.r[1]}" value="${esc(c.pct??'')}" placeholder="${h==null?'—':h}"><div class="hint" data-korh="${k.id}">${h==null?(obs?'wartość ustala biegły':'podpowiedź po wyborze'):'podpowiedź: '+(h>0?'+':'')+h+'%'}</div></div>
+ <div class="f"><label class="l">Komentarz</label><input type="text" data-kor="${k.id}.kom" value="${esc(c.kom||'')}" placeholder="opcjonalnie"></div></div></div>`}).join('')}
 const CEPITEMS=[{k:'rej',l:'Numer rejestracyjny',t:'text'},{k:'vin',l:'Numer VIN',t:'vin'},{k:'data_1rej',l:'Data pierwszej rejestracji',t:'date'}];
 const itemsOf=st=>(st.cards||[]).flatMap(c=>c.items).flatMap(i=>i.t==='row'?i.items:[i]);
 const ALLITEMS=[...STEPS.flatMap(itemsOf),...CEPITEMS];
@@ -180,19 +211,37 @@ const OB={mem:[],
 
 /* ---------- stan ---------- */
 let S=blank();
-function blank(){return{id:uid(),f:{data:today(),wykonal:CFG.expert||'',odo_jedn:'km'},ph:{},fn:{},paint:{},tires:{},dmg:[],odo:[],sig:'',sigs:[],step:0,vis:[0],nex:{},ver:3}}
+function blank(){return{id:uid(),f:{data:today(),wykonal:CFG.expert||'',odo_jedn:'km'},ph:{},fn:{},skip:{},kor:{},paint:{},tires:{},dmg:[],odo:[],cep:[],sig:'',sigs:[],step:0,vis:[0],nex:{},ver:3}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));const d=new Date();$('#saved').textContent='Zapisano '+pad(d.getHours())+':'+pad(d.getMinutes())}catch(e){$('#saved').textContent='Brak zapisu lokalnego'}}
 let tt;function toast(m,ms=2600){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),ms)}
 const busy=(on,txt)=>{$('#busy').classList.toggle('show',on);if(txt)$('#busyTxt').textContent=txt};
 const hasDowod=()=>(S.ph.p_dowod||[]).length>0;
+const DRPF=[['seria','Seria dowodu'],['data_dr','Data wydania dowodu'],['rodzaj','Rodzaj pojazdu'],['kat','Kategoria'],['typ','Typ / wariant / wersja'],['rok_prod','Rok produkcji'],['poj','Pojemność silnika [cm³]'],['moc','Moc silnika [kW]'],['paliwo_txt','Rodzaj paliwa'],['masa','Masa własna [kg]'],['dmc','Dopuszczalna masa całkowita [kg]'],['miejsca','Liczba miejsc siedzących'],['karta','Nr karty pojazdu']];
+const drpISO=x=>/^\d{4}-\d{2}-\d{2}$/.test(x||'')?x:'';
+function applyDRP(r){const D={...r,typ:[r.typ,r.wariant,r.wersja].filter(x=>x&&x!=='---').join(' / ')};Object.keys(D).forEach(k=>{if(D[k]==='---')delete D[k]});S.drp=D;
+ const set=(k,v)=>{if(!v)return;const cur=String(S.f[k]||'').trim();if(!cur||cur===S.f['_drp_'+k]||cur===S.f['_auto_'+k]||cur===S.f['_nex_'+k]){S.f[k]=v;S.f['_drp_'+k]=v}};
+ set('rej',D.rej);set('vin',(D.vin||'').replace(/\s/g,'').toUpperCase());set('marka',D.marka);set('model',D.model);set('data_1rej',drpISO(D.data_1rej));save()}
+async function readDRP(files){if(!window.DRP)return;for(const fl of files){if(!/^image\//.test(fl.type))continue;try{const r=await DRP.fromFile(fl);if(r){applyDRP(r);render();toast('Odczytano kod z dowodu: '+[r.rej,r.marka,r.model].filter(Boolean).join(' '),4000);return}}catch(e){console.warn('DRP',e)}}
+ toast('Nie odczytano kodu Aztec – zrób zdjęcie z bliska, kod (kwadrat) ostry i w całości',4500)}
 const hasNex=()=>(S.ph.f_nexptg||[]).length>0;
 const nexData=()=>{if(!window.NEX)return null;const R=NEX.merge((S.ph.f_nexptg||[]).map(id=>(S.nex||{})[id]));return R.ext.length||R.int.length?R:null};
 const ph=k=>(S.ph[k]||[]).length>0;
+const gpsLL=()=>{const m=String(S.f.gps||'').match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);return m?[m[1],m[2]]:null};
+async function gpsMap(){const ll=gpsLL();if(!ll||!navigator.onLine)return false;const lat=+ll[0],lon=+ll[1],z=17,n=2**z,r=lat*Math.PI/180;
+ const px=(lon+180)/360*n*256,py=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n*256,W=640,H=400,x0=px-W/2,y0=py-H/2;
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#e8e8e8';x.fillRect(0,0,W,H);const T=[];
+ for(let tx=Math.floor(x0/256);tx<=Math.floor((x0+W)/256);tx++)for(let ty=Math.floor(y0/256);ty<=Math.floor((y0+H)/256);ty++)T.push([tx,ty]);
+ try{await Promise.all(T.map(([tx,ty])=>new Promise((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';const tm=setTimeout(rej,12000);im.onload=()=>{clearTimeout(tm);x.drawImage(im,tx*256-x0,ty*256-y0);res()};im.onerror=()=>{clearTimeout(tm);rej()};im.src=`https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`})));
+  const cx=W/2,cy=H/2;x.fillStyle='#d64545';x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(cx,cy-26,13,Math.PI*.85,Math.PI*.15);x.lineTo(cx,cy);x.closePath();x.fill();x.stroke();x.fillStyle='#fff';x.beginPath();x.arc(cx,cy-26,5,0,7);x.fill();
+  const a='© OpenStreetMap contributors';x.font='12px Arial';const aw=x.measureText(a).width;x.fillStyle='rgba(255,255,255,.85)';x.fillRect(W-aw-10,H-18,aw+10,18);x.fillStyle='#333';x.fillText(a,W-aw-5,H-5);
+  const d=c.toDataURL('image/jpeg',.85);if(S.f._map)DB.del(S.f._map);const id=uid();DB.put(id,{d,w:W,h:H});S.f._map=id;S.f._map_ll=ll.join(',');save();return true}catch(e){return false}}
+const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+function photoSpan(){const day=S.f.data||'';const a=[];Object.keys(S.ph).forEach(k=>(S.ph[k]||[]).forEach(id=>{const v=DB.mem[id];if(v&&typeof v==='object'&&v.t){const d=new Date(v.t),ds=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());if(!day||ds===day)a.push(v.t)}}));if(!a.length)return null;a.sort((x,y)=>x-y);return{od:hm(a[0]),do:hm(a[a.length-1]),n:a.length}}
 
 /* ---------- zdjęcia ---------- */
 function stamp(x,w,h){const t=nowStr();const fs=Math.max(14,Math.round(w/42));x.font=`600 ${fs}px Arial`;const tw=x.measureText(t).width;x.fillStyle='rgba(0,0,0,.55)';x.fillRect(w-tw-fs*1.3,h-fs*2,tw+fs*.9,fs*1.55);x.fillStyle='#ffd400';x.fillText(t,w-tw-fs*.85,h-fs*.82)}
 function resizeFile(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const img=new Image();
- img.onload=()=>{const M=1600,s=Math.min(1,M/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);stamp(x,c.width,c.height);URL.revokeObjectURL(url);res({d:c.toDataURL('image/jpeg',.82),w:c.width,h:c.height})};
+ img.onload=()=>{const M=1600,s=Math.min(1,M/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);stamp(x,c.width,c.height);URL.revokeObjectURL(url);res({d:c.toDataURL('image/jpeg',.82),w:c.width,h:c.height,t:file.lastModified||Date.now()})};
  img.onerror=()=>{URL.revokeObjectURL(url);rej()};img.src=url})}
 const readDataURL=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});
 
@@ -208,7 +257,7 @@ function fieldHTML(it){
   case 'select':inner=`<select id="i_${it.k}" data-k="${it.k}"><option value="">— wybierz —</option>${it.o.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;break;
   case 'textarea':inner=`<textarea id="i_${it.k}" data-k="${it.k}" placeholder="${esc(it.ph||'')}">${esc(v)}</textarea>`;break;
   case 'vin':inner=`<input type="text" id="i_${it.k}" class="vin" data-k="${it.k}" data-vin="1" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(v)}" placeholder="17 znaków"><div class="hint" id="vinhint"></div>`;break;
-  case 'place':inner=`<div class="inl"><input type="text" id="i_${it.k}" data-k="${it.k}" value="${esc(v)}" placeholder="${esc(it.ph||'')}"><button type="button" class="btn sec sm" id="gpsBtn" title="Pobierz współrzędne GPS">📍 GPS</button></div><div class="hint" id="gpshint">${S.f.gps?'GPS: '+esc(S.f.gps):''}</div>`;break;
+  case 'place':inner=`<div class="inl"><input type="text" id="i_${it.k}" data-k="${it.k}" value="${esc(v)}" placeholder="${esc(it.ph||'')}"><button type="button" class="btn sec sm" id="gpsBtn" title="Pobierz współrzędne GPS">📍 GPS</button></div><div class="hint" id="gpshint">${S.f.gps?'GPS: '+esc(S.f.gps):''}</div>${S.f._map&&phData(S.f._map)?`<img src="${phData(S.f._map).d}" alt="mapa" style="width:100%;border-radius:8px;margin-top:6px">`:''}`;break;
   default:inner=`<input type="${it.t}" id="i_${it.k}" data-k="${it.k}" ${it.t==='number'?'inputmode="decimal"':''} value="${esc(v)}" placeholder="${esc(it.ph||'')}">`;
  }
  return `<div class="f" data-f="${it.k}">${lab}${inner}${it.h?`<div class="hint">${esc(it.h)}</div>`:''}</div>`}
@@ -227,9 +276,10 @@ function tileHTML(it){const ids=S.ph[it.k]||[],n=ids.length,isFile=it.t==='file'
  <label class="tmain" title="${isFile?'Dodaj plik':'Zrób zdjęcie'}">${art}<span class="plus">＋</span><input type="file" class="phin" data-slotk="${it.k}" ${isFile?'accept="application/pdf,image/*" multiple':'accept="image/*" capture="environment"'}></label>
  ${n?`<button type="button" class="tcount" data-manage="${it.k}">${n} ${isFile?'plik':'zdj.'} ✎</button>`:''}
  ${isFile?'':`<label class="tgal" title="Z galerii">▤<input type="file" class="phin" data-slotk="${it.k}" accept="image/*" multiple></label>`}
- <div class="tlabel">${esc(it.l)}${it.req?' <span class="req">*</span>':''}${it.h?`<small>${esc(it.h)}</small>`:''}</div></div>`}
+ <div class="tlabel">${esc(it.l)}${it.req?' <span class="req">*</span>':''}${it.h?`<small>${esc(it.h)}</small>`:''}</div>
+ ${isFile||n?'':(S.skip||{})[it.k]!=null?`<button type="button" class="tskip on" data-unskip="${it.k}">Nie wykonano${S.skip[it.k]?': '+esc(S.skip[it.k]):''} · cofnij</button>`:`<button type="button" class="tskip" data-skip="${it.k}">Nie da się wykonać</button>`}</div>`}
 function itemsHTML(items){let out='',buf=[];const flush=()=>{if(buf.length)out+=`<div class="tiles">${buf.join('')}</div>`;buf=[]};
- items.forEach(it=>{if(it.t==='photos'||it.t==='file')buf.push(tileHTML(it));else{flush();out+=fieldHTML(it)}});flush();return out}
+ items.filter(it=>!it.when||it.when()).forEach(it=>{if(it.t==='photos'||it.t==='file')buf.push(tileHTML(it));else{flush();out+=fieldHTML(it)}});flush();return out}
 function refreshKey(key){document.querySelectorAll(`[data-slot="${key}"]`).forEach(renderSlot);
  const it=ALLITEMS.find(i=>i.k===key);if(it)document.querySelectorAll(`[data-tile="${key}"]`).forEach(t=>{t.outerHTML=tileHTML(it)});
  clearErr(key);save();if((key==='p_dowod'||key==='f_nexptg')&&sheetMode!=='manage')render();else updateChips()}
@@ -248,7 +298,10 @@ function vinInfo(v){const box=$('#vininfo');const d=window.VIN&&VIN.decode(v);
  S.f.vin_kraj=d.country||'';
  const auto=(k,val)=>{if(!val)return;const cur=S.f[k]||'';if(!cur||cur===S.f['_auto_'+k]){S.f[k]=val;S.f['_auto_'+k]=val;const el=$('#i_'+k);if(el)el.value=val}};
  auto('marka',d.maker);auto('rok_mod',d.year?String(d.year):'');save()}
-const paintB=v=>{v=num(v);if(v==null)return{t:'—',b:'na'};if(v<=160)return{t:'fabryczna',b:'ok'};if(v<=300)return{t:'lakierowany',b:'warn'};return{t:'szpachla?',b:'bad'}};
+const pvals=v=>String(v??'').split(/[^0-9.]+/).map(x=>num(x)).filter(x=>x!=null&&x>0);
+const paintCls=v=>{const a=pvals(v);return a.length&&window.NEX?NEX.cls(Math.max(...a),[70,166,301,501]):0};
+const paintB=v=>{const i=paintCls(v);return i?{t:NEX.CLS[i].n,b:NEX.CLS[i].k}:{t:'—',b:'na'}};
+function manualNex(){const ext=PAINT.map(p=>{const a=pvals(S.paint[p]);return a.length?{name:p,sub:'',vals:a,min:Math.min(...a),max:Math.max(...a),avg:Math.round(a.reduce((x,y)=>x+y,0)/a.length)}:null}).filter(Boolean);return ext.length?{veh:{},info:{},ext,int:[],thr:null,manual:1}:null}
 const treadB=v=>{v=num(v);if(v==null)return{t:'—',b:'na'};if(v<1.6)return{t:'poniżej 1,6 mm',b:'bad'};if(v<3)return{t:'do wymiany wkrótce',b:'warn'};return{t:'dobry',b:'ok'}};
 const odoB=(v,ref)=>{v=num(v);ref=num(ref);if(v==null||ref==null)return{t:'—',b:'na'};const d=v-ref;if(Math.abs(d)<=50)return{t:'zgodny',b:'ok'};return{t:(d>0?'+':'')+d.toLocaleString('pl-PL'),b:d>0?'bad':'warn'}};
 const badgeHTML=x=>`<span class="badge b-${x.b}">${esc(x.t)}</span>`;
@@ -305,9 +358,19 @@ function nexCardHTML(){if(!hasNex())return '';const R=nexData();
 function carPNG(){return new Promise(res=>{const svg=carSVG(400);const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=400;c.height=828;c.getContext('2d').drawImage(img,0,0,400,828);res({d:c.toDataURL('image/png'),w:400,h:828})};img.onerror=()=>res(null);img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
 
 /* ---------- kroki niestandardowe ---------- */
-function cepHTML(){const has=hasDowod();return `<div class="card ${has?'cepok':'cep'}"><h3>${has?'Dane do CEP – opcjonalne (jest zdjęcie dowodu)':'Dane do CEP – WYMAGANE (brak zdjęcia dowodu)'}</h3><div class="hint" style="margin:-6px 0 12px">Numer rejestracyjny, VIN i data pierwszej rejestracji wystarczą, by pobrać z CEP markę, model, silnik, daty rejestracji, przebiegi, badania techniczne i liczbę właścicieli.</div>${CEPITEMS.map(i=>fieldHTML({...i,req:!has})).join('')}<div class="hint" id="vininfo" style="margin:-4px 0 12px"></div>${fieldHTML({t:'row',items:[{k:'marka',l:'Marka / producent',t:'text',ph:'uzupełnia się z VIN'},{k:'rok_mod',l:'Rok modelowy',t:'text',ph:'uzupełnia się z VIN'}]})}${fieldHTML({k:'model',l:'Model, wersja',t:'text',ph:'np. Golf VII 1.6 TDI – z dowodu lub tabliczki'})}</div>`}
-function paintHTML(){if(!S.f.brak_nex)return nexCardHTML();return `<div class="card"><h3>Grubość powłoki [µm]</h3><table class="ptable">${PAINT.map(p=>`<tr><td>${p}</td><td style="width:92px"><input type="number" inputmode="decimal" data-paint="${p}" value="${esc(S.paint[p]??'')}" placeholder="µm" aria-label="${p}"></td><td style="width:96px;text-align:right">${badgeHTML(paintB(S.paint[p]))}</td></tr>`).join('')}</table>
- <div class="legend"><span>${badgeHTML(paintB(100))} ≤ 160</span><span>${badgeHTML(paintB(200))} 161–300</span><span>${badgeHTML(paintB(400))} &gt; 300</span></div><div class="hint">Progi orientacyjne. Puste pola = element nie mierzony.</div><div class="f" style="margin-top:10px"><label class="l" for="i_miernik">Użyty miernik</label><input type="text" id="i_miernik" data-k="miernik" value="${esc(S.f.miernik||'')}"></div></div>`}
+const CEPSRC=['Badanie techniczne','Rejestracja','Kontrola drogowa','Inne'];
+function cepTabHTML(){S.cep=S.cep||[];const F=(k,l,t,o)=>fieldHTML({k,l,t,o});
+ return `<div class="card"><h3>Historia pojazdu z CEP – opcjonalnie</h3><div class="hint" style="margin:-6px 0 10px">Wypełnij, jeśli masz raport z historiapojazdu.gov.pl. W przeciwnym razie zostaw – biegły uzupełni w biurze.</div>
+ ${fieldHTML({t:'row',items:[{k:'cep_wlasc',l:'Liczba właścicieli',t:'select',o:['1','2','3','4 i więcej']},{k:'cep_rej_pl',l:'Pierwsza rejestracja w Polsce',t:'date'}]})}
+ ${F('cep_import','Pochodzenie','select',['Pojazd krajowy','Import z UE','Import spoza UE'])}
+ <div class="l" style="margin:4px 0 6px;font-weight:600">Odczyty drogomierza z CEP</div>
+ ${S.cep.map(r=>`<div style="display:grid;grid-template-columns:1.25fr 1fr auto;gap:6px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line,#e3e7ec)"><input type="date" data-cep="${r.id}.d" value="${esc(r.d||'')}" aria-label="data"><input type="text" inputmode="numeric" data-cep="${r.id}.km" value="${esc(r.km||'')}" placeholder="przebieg km"><button type="button" class="btn dan sm" data-delcep="${r.id}" aria-label="Usuń">✕</button><select data-cep="${r.id}.src" aria-label="źródło" style="grid-column:1/3">${CEPSRC.map(o=>`<option ${o===r.src?'selected':''}>${o}</option>`).join('')}</select></div>`).join('')}
+ <div style="margin-top:10px"><button type="button" class="btn sec sm" id="addCep">＋ Dodaj odczyt z CEP</button></div></div>`}
+function cepRows(){return (S.cep||[]).filter(r=>r.d||r.km).slice().sort((a,b)=>String(a.d).localeCompare(String(b.d)))}
+function drpHTML(){const D=S.drp;if(!D)return '';return `<div class="card cepok"><h3>Dane z kodu Aztec dowodu rejestracyjnego</h3><div class="hint" style="margin:-6px 0 8px">Wpisano automatycznie: nr rejestracyjny, VIN, marka, model, data 1. rejestracji. Dane właściciela nie są odczytywane.</div><table class="kv">${DRPF.filter(([k])=>D[k]).map(([k,l])=>`<tr><th style="text-align:left;font-weight:600;padding-right:10px">${esc(l)}</th><td>${esc(D[k])}</td></tr>`).join('')}</table></div>`}
+function cepHTML(){const has=hasDowod();return drpHTML()+`<div class="card ${has?'cepok':'cep'}"><h3>${has?'Dane do CEP – opcjonalne (jest zdjęcie dowodu)':'Dane do CEP – WYMAGANE (brak zdjęcia dowodu)'}</h3><div class="hint" style="margin:-6px 0 12px">Numer rejestracyjny, VIN i data pierwszej rejestracji wystarczą, by pobrać z CEP markę, model, silnik, daty rejestracji, przebiegi, badania techniczne i liczbę właścicieli.</div>${CEPITEMS.map(i=>fieldHTML({...i,req:!has})).join('')}<div class="hint" id="vininfo" style="margin:-4px 0 12px"></div>${fieldHTML({t:'row',items:[{k:'marka',l:'Marka / producent',t:'text',ph:'uzupełnia się z VIN'},{k:'rok_mod',l:'Rok modelowy',t:'text',ph:'uzupełnia się z VIN'}]})}${fieldHTML({k:'model',l:'Model, wersja',t:'text',ph:'np. Golf VII 1.6 TDI – z dowodu lub tabliczki'})}</div>`+cepTabHTML()}
+function paintHTML(){if(!S.f.brak_nex)return nexCardHTML();return `<div class="card"><h3>Grubość powłoki [µm]</h3><table class="ptable">${PAINT.map(p=>`<tr><td>${p}</td><td style="width:110px"><input type="text" inputmode="decimal" data-paint="${p}" value="${esc(S.paint[p]??'')}" placeholder="µm" aria-label="${p}"></td><td style="width:96px;text-align:right">${badgeHTML(paintB(S.paint[p]))}</td></tr>`).join('')}</table>
+ <div class="legend">${window.NEX?nexLegend(null).map(([b,r])=>`<span>${badgeHTML(b)} ${esc(r)}</span>`).join(''):''}</div><div class="hint">Progi jak w NexPTG (powierzchnie zewnętrzne). Kilka pomiarów na element wpisz po przecinku lub spacji, np. 118, 124, 131 – ocena wg najwyższego. Puste pole = element nie mierzony. W raporcie powstaną sylwetki pokolorowane jak z NexPTG.</div><div class="f" style="margin-top:10px"><label class="l" for="i_miernik">Użyty miernik</label><input type="text" id="i_miernik" data-k="miernik" value="${esc(S.f.miernik||'')}"></div></div>`}
 function tiresHTML(){const nx=hasNex();return TIRES.map(([p,n,req],i)=>{const t=S.tires[p]||{};const fld=(k,l,inner)=>`<div class="f"><label class="l">${l}</label>${inner}</div>`;
  const inp=(k,ph,ex='')=>`<input type="text" data-tire="${p}.${k}" value="${esc(t[k]??'')}" placeholder="${ph}" ${ex}>`;
  const sel=(k,o)=>`<select data-tire="${p}.${k}"><option value="">— wybierz —</option>${o.map(x=>`<option ${x===t[k]?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
@@ -332,11 +395,11 @@ function sigHTML(){return `<div class="card" data-f="sig"><h3>Podpis oglądając
   ${g.refused?'<div class="warnbox" style="margin:0">Osoba odmówiła podpisu.</div>':`<div class="sigbox"><canvas data-sig="${g.id}"></canvas><div class="sigline"></div></div>`}
   <div class="sigrow"><div class="checks"><label class="${g.refused?'on':''}"><input type="checkbox" data-sgref="${g.id}" ${g.refused?'checked':''}> Odmowa podpisu</label></div><span style="display:flex;gap:8px">${g.refused?'':`<button type="button" class="btn sec sm" data-sigclr="${g.id}">Wyczyść</button>`}<button type="button" class="btn dan sm" data-sgdel="${g.id}">Usuń</button></span></div></div>`).join('')}
  <div style="margin-bottom:12px"><button type="button" class="btn sec sm" id="addSig">＋ Podpis osoby obecnej</button></div>`}
-const CUSTOM={cep:cepHTML,paint:paintHTML,tires:tiresHTML,damage:damageHTML,odo:odoHTML,sig:sigHTML};
+const CUSTOM={kor:korHTML,cep:cepHTML,paint:paintHTML,tires:tiresHTML,damage:damageHTML,odo:odoHTML,sig:sigHTML};
 
 /* ---------- render ---------- */
 window.addEventListener('syl-ready',()=>{try{if(document.querySelector('.sils'))render()}catch(e){}});
-function render(){const vs=visSteps();if(!vs.includes(S.step))S.step=vs[0];const st=STEPS[S.step],pos=vs.indexOf(S.step);if(!S.vis.includes(S.step))S.vis.push(S.step);
+function render(){if(S.locked&&$('#report').style.display!=='block'){showReport();return}const vs=visSteps();if(!vs.includes(S.step))S.step=vs[0];const st=STEPS[S.step],pos=vs.indexOf(S.step);if(!S.vis.includes(S.step))S.vis.push(S.step);
  const cards=(st.cards||[]).map(c=>`<div class="card"><h3>${c.h}</h3>${itemsHTML(c.items)}</div>`).join('');
  const cu=st.custom?CUSTOM[st.custom]():'';
  $('#main').innerHTML=`<h2>${pos+1}. ${st.title}</h2>${st.ie?`<div class="iebadge">Info-Ekspert: okno ${st.ie}</div>`:''}<details class="tip" open><summary>Wskazówki dla oglądającego</summary><ul>${st.tip.map(x=>`<li>${x}</li>`).join('')}</ul></details>`+(st.custom==='damage'?cu+cards:cards+cu)+`<div class="hint" style="text-align:center;margin-top:18px">POP · wersja ${APP_VER}</div>`;
@@ -351,7 +414,7 @@ function updateChips(){const vs=visSteps();let done=0;$('#chips').innerHTML=vs.m
 function missing(i){const st=STEPS[i],out=[];
  const items=[...itemsOf(st),...(st.custom==='cep'&&!hasDowod()?CEPITEMS.map(x=>({...x,req:1})):[])];
  for(const it of items){if(!it.req)continue;const v=S.f[it.k];
-  if(it.t==='photos'||it.t==='file'){if(!ph(it.k))out.push(it)}
+  if(it.t==='photos'||it.t==='file'){if(!ph(it.k)&&(S.skip||{})[it.k]==null)out.push(it)}
   else if(it.t==='vin'){if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(v||''))out.push(it)}
   else if(!String(v??'').trim())out.push(it)}
  if(st.custom==='damage'&&!S.dmg.length&&!S.f.brak_usz)out.push({k:'brak_usz',l:'uszkodzenia (zaznacz lub potwierdź brak)'});
@@ -412,16 +475,21 @@ function buildModel(){
  const src=t=>({t,it:1});const val=(k,s)=>{const x=v(k);return x!=='—'?x:src(s)};
  const godz=[S.f.godz,S.f.godz_konca].filter(Boolean).join('–');const R0=(c,x)=>c?x:'';
  const nx=hasNex(),nexNames=(S.ph.f_nexptg||[]).map(id=>S.fn[id]||'plik');
- const secs=[];
- secs.push({h:'Dane oględzin',b:[{kv:[['Sygnatura akt / nr sprawy',v('sprawa')],['Organ zlecający',v('organ')],['Rodzaj oględzin',v('rodzaj')],['Data i godzina',(plDate(S.f.data)||'—')+(godz?', godz. '+godz:'')],['Miejsce',v('miejsce')+(S.f.gps?'\nGPS: '+S.f.gps:'')],['Oględziny wykonał',v('wykonal')],['Osoby obecne',v('obecni')]]}]});
- secs.push({h:'Dokumenty i numery',b:[{kv:[['Numer rejestracyjny',v('rej')],['Numer VIN',v('vin')],['Marka / producent',v('marka')+(S.f.marka&&S.f.marka===S.f._auto_marka?' (z VIN)':'')],['Kraj producenta (wg VIN)',v('vin_kraj')],['Rok modelowy',v('rok_mod')+(S.f.rok_mod&&S.f.rok_mod===S.f._auto_rok_mod?' (z VIN)':'')],['Model, wersja',v('model')],['Data pierwszej rejestracji',v('data_1rej')],['Zdjęcie dowodu rejestracyjnego',hasDowod()?'tak':'nie']]}]});
- const NX=nx&&!S.f.brak_nex?nexData():null;
- const mb=[{kv:[['Raport NexPTG',nx?nexNames.join(', ')+' – plik(i) przekazane razem z protokołem':(S.f.brak_nex?'brak – pomiary ręczne':'brak')]].concat(NX?[['Miernik / data pomiaru',[R0(NX.info.sn,'NexPTG '+NX.info.sn),NX.info.data].filter(Boolean).join(', ')||'—'],['Pojazd w raporcie NexPTG',[NX.veh.marka,NX.veh.model,NX.veh.vin?'VIN '+NX.veh.vin:''].filter(Boolean).join(' ')||'—']]:[])}];
+ const secs=[];const PS=photoSpan(),MAP=S.f._map?phData(S.f._map):null;
+ secs.push({h:'Dane oględzin',b:[{kv:[['Sygnatura akt / nr sprawy',v('sprawa')],['Organ zlecający',v('organ')],['Rodzaj oględzin',v('rodzaj')],['Data i godzina',(plDate(S.f.data)||'—')+(godz?', godz. '+godz:'')],...(PS?[['Czas wykonania zdjęć',`${PS.od}–${PS.do} (${PS.n} zdj., wg zegara telefonu)`]]:[]),['Miejsce',v('miejsce')+(S.f.gps?'\nGPS: '+S.f.gps+(!(MAP&&MAP.img)&&gpsLL()?'\nhttps://www.openstreetmap.org/?mlat='+gpsLL()[0]+'&mlon='+gpsLL()[1]:''):'')],['Oględziny wykonał',v('wykonal')],['Osoby obecne',v('obecni')]]}].concat(MAP&&MAP.img?[{img:MAP,cap:'Miejsce oględzin wg GPS (mapa © OpenStreetMap contributors)'}]:[])});
+ secs.push({h:'Dokumenty i numery',b:[{kv:[['Numer rejestracyjny',v('rej')],['Numer VIN',v('vin')],['Marka / producent',v('marka')+(S.f.marka&&S.f.marka===S.f._auto_marka?' (z VIN)':'')],['Kraj producenta (wg VIN)',v('vin_kraj')],['Rok modelowy',v('rok_mod')+(S.f.rok_mod&&S.f.rok_mod===S.f._auto_rok_mod?' (z VIN)':'')],['Model, wersja',v('model')],['Data pierwszej rejestracji',v('data_1rej')],['Zdjęcie dowodu rejestracyjnego',hasDowod()?'tak':'nie']].concat(S.drp?DRPF.filter(([k])=>S.drp[k]).map(([k,l])=>[l+' (kod z dowodu)',S.drp[k]]):[])}]});
+ {const cr=cepRows(),cf=(S.ph.f_cep||[]).length,odo=num(S.f.odo_zegar);if(cr.length||S.f.cep_wlasc||S.f.cep_rej_pl||S.f.cep_import||cf){
+  const mx=cr.reduce((m,r)=>Math.max(m,num(String(r.km).replace(/\s/g,''))||0),0);const b=[{kv:[['Liczba właścicieli',v('cep_wlasc')],['Pierwsza rejestracja w Polsce',S.f.cep_rej_pl?plDate(S.f.cep_rej_pl):'—'],['Pochodzenie',v('cep_import')],['Raport z historiapojazdu.gov.pl',cf?cf+' plik(i) w załączeniu':'—']]}];
+  if(cr.length)b.push({tab:{head:['Data','Przebieg [km]','Źródło'],w:[1,1,1.6],rows:cr.map(r=>[plDate(r.d)||'—',r.km?fmtKm(String(r.km).replace(/\s/g,'')):'—',r.src||'—'])}});
+  if(odo!=null&&mx>odo)b.push({p:`UWAGA: przebieg na zegarach (${fmtKm(odo)} km) jest niższy niż najwyższy odczyt w CEP (${fmtKm(mx)} km).`});
+  secs.push({h:'Historia pojazdu (CEP)',b})}}
+ const NX=nx&&!S.f.brak_nex?nexData():(S.f.brak_nex?manualNex():null);
+ const mb=[{kv:[['Raport NexPTG',nx?nexNames.join(', ')+' – plik(i) przekazane razem z protokołem':(S.f.brak_nex?'brak – pomiary ręczne':'brak')]].concat(NX&&!NX.manual?[['Miernik / data pomiaru',[R0(NX.info.sn,'NexPTG '+NX.info.sn),NX.info.data].filter(Boolean).join(', ')||'—'],['Pojazd w raporcie NexPTG',[NX.veh.marka,NX.veh.model,NX.veh.vin?'VIN '+NX.veh.vin:''].filter(Boolean).join(' ')||'—']]:[])}];
  if(NX){if(NX.ext.length){mb.push({nex:NX},{inNex:1,tab:{head:['Ocena (kolor)','Zakres'],w:[1.4,1],rows:nexLegend(NX)}});
    mb.push({p:'Pomiary zewnętrzne [µm] – kolor elementu wg najwyższego pomiaru:',small:1},{tab:{head:['Element','Podłoże','Min','Maks','Śr.','Ocena','Pomiary'],w:[1.9,.8,.55,.6,.55,1.3,2.6],rows:nexRows(NX,NX.ext)}})}
   if(NX.int.length)mb.push({p:'Pomiary wewnętrzne [µm]:',small:1},{tab:{head:['Element','Podłoże','Min','Maks','Śr.','Ocena','Pomiary'],w:[1.9,.8,.55,.6,.55,1.3,2.6],rows:nexRows(NX,NX.int,1)}})}
  if(S.f.brak_nex){const pr=PAINT.filter(p=>String(S.paint[p]??'').trim()).map(p=>[p,S.paint[p]+' µm',paintB(S.paint[p])]);
-  mb.push(pr.length?{tab:{head:['Element','Grubość powłoki','Ocena'],w:[3,1.4,1.4],rows:pr}}:{p:'Nie mierzono grubości powłoki.'});
+  if(!pr.length)mb.push({p:'Nie mierzono grubości powłoki.'});
   if(S.f.miernik)mb.push({kv:[['Miernik',v('miernik')]]})}
  secs.push({h:'Powłoka lakiernicza',b:mb});
  const hasTread=TIRES.some(([p])=>String((S.tires[p]||{}).bieznik??'').trim());
@@ -429,7 +497,7 @@ function buildModel(){
  tb.push({tab:{head:['Koło','Rozmiar, rodzaj','Producent, DOT','Felga, uwagi','Bieżnik','Ocena'],w:[1.5,1.9,1.9,1.9,1,1.3],rows:TIRES.map(([p,nm])=>{const t=S.tires[p]||{};
   return[nm,tj(t.rozmiar||(p!=='ZA'?S.f.opony_rozmiar:''),t.rodzaj),tj(t.producent,t.dot?'DOT '+t.dot:''),tj(t.felga,t.uwagi),t.bieznik?t.bieznik+' mm':(nx?'NexPTG':'—'),t.bieznik?treadB(t.bieznik):{t:'—',b:'na'}]})}});
  if(nx&&!hasTread)tb.push({p:'Pomiar bieżnika – w raporcie NexPTG.'});
- tb.push({kv:[['Uwagi do ogumienia',v('opony_uwagi')],['Zdjęcia kół',ph('p_kola')?'tak':'nie']]});
+ tb.push({kv:[['Uwagi do ogumienia',v('opony_uwagi')],['Zdjęcia kół',['p_kolo_pl','p_kolo_pp','p_kolo_tl','p_kolo_tp','p_kola'].filter(ph).length?'tak':'nie']]});
  secs.push({h:'Ogumienie',b:tb});
  if(S.dmg.length){const hasZ=S.dmg.some(d=>zone(d)||(d.kier&&d.kier!=='Nie określono'));
   const head=['Nr','Element','Charakter','Rodzaj / stopień'].concat(hasZ?['Strefa / kierunek']:[]).concat(['Opis']);
@@ -440,17 +508,22 @@ function buildModel(){
   secs.push({h:'Drogomierz',b:[{kv:[['Przebieg na zegarach',S.f.odo_zegar?fmtKm(S.f.odo_zegar)+' '+j:'—'],['Tester diagnostyczny',v('tester')]]},
    S.odo.length?{tab:{head:['Sterownik / źródło',`Przebieg [${j}]`,'Różnica do zegarów'],w:[2.4,1.4,1.6],rows:S.odo.map(r=>[r.ster||'—',fmtKm(r.km),odoB(r.km,ref)])}}:{p:'Brak odczytów ze sterowników.'},
    {kv:[['Uwagi',v('uwagi_odo')]]}]})}
- secs.push({h:'Zakończenie',b:[{kv:[['Ogólny stan utrzymania',v('stan')],['Szczególny charakter eksploatacji',v('eksploatacja')],['Praca silnika',v('silnik')],['Wyposażenie niewidoczne na zdjęciach',v('w_inne')],['Uwagi',v('uwagi_konc')],['Zastrzeżenia / oświadczenia stron',v('zastrz')]]}]});
+ const W=S.locked?(S.warn||[]):warnings();
+ secs.push({h:'Zakończenie',b:[{kv:[['Praca silnika',v('silnik')],['Wyposażenie niewidoczne na zdjęciach',v('w_inne')],['Uwagi',v('uwagi_konc')],['Zastrzeżenia / oświadczenia stron',v('zastrz')],['Status protokołu',S.locked?'zatwierdzony '+S.locked:'roboczy (niezatwierdzony)'],...((S.hist||[]).length?[['Historia zmian',S.hist.join('\n')]]:[])]}].concat(W.length?[{p:'Uwagi kontrolne: '+W.join(' '),small:1}]:[])});
  /* tabela Info-Ekspert */
- const prev=S.dmg.filter(d=>d.ch===DCHAR[1]),cur=S.dmg.filter(d=>d.ch!==DCHAR[1]),lak=S.f.brak_nex?PAINT.filter(p=>num(S.paint[p])>160):[];
+ const prev=S.dmg.filter(d=>d.ch===DCHAR[1]),cur=S.dmg.filter(d=>d.ch!==DCHAR[1]),lak=S.f.brak_nex?PAINT.filter(p=>paintCls(S.paint[p])>=3):[];
  const dow=hasDowod()?'ze zdjęcia dowodu':'';const cep=s=>src([s,dow,'z CEP'].filter(Boolean).join(' / '));
- const paintTxt=PAINT.filter(p=>String(S.paint[p]??'').trim()).map(p=>`${p}: ${S.paint[p]} µm – ${paintB(S.paint[p]).t}`).join('\n');
+ const paintTxt=PAINT.filter(p=>String(S.paint[p]??'').trim()).map(p=>`${p}: ${pvals(S.paint[p]).join(' / ')} µm – ${paintB(S.paint[p]).t}`).join('\n');
  const tires=nx&&!hasTread?src('z raportu NexPTG'):TIRES.map(([p,n])=>`${n}: ${(S.tires[p]||{}).bieznik?S.tires[p].bieznik+' mm':'—'}`).join('\n');
+ const korRow=(id,fb,extra)=>{const k=KOR.find(x=>x.id===id),obs=korObs(k),pc=korPct(k),c=(S.kor||{})[id]||{};
+  const t=[obs,pc!=null&&obs?'propozycja '+(pc>0?'+':'')+pc+'%':'',c.kom].filter(Boolean).join(' – ');
+  const ex=extra?String(extra).replace(/^\n/,''):'';
+  return ['K',k.n+' ('+rng(k.r)+')',t?(ex?t+'\n'+ex:t):ex?ex:src(fb)]};
  const ie=[
   ['D','Sygnatura akt',v('sprawa')],['D','Data oględzin',v('data')],
   ['I','Rodzaj, marka, model, wersja',(S.f.marka||S.f.model)?[S.f.marka,S.f.model].filter(Boolean).join(' ')+(S.f.marka===S.f._auto_marka&&!S.f.model?' (marka z VIN; model '+'z CEP / zdjęć)':''):cep('ze zdjęć pojazdu')],
-  ['I','Nadwozie, silnik (cm³, kW), paliwo, skrzynia, napęd',cep('z tabliczki')],
-  ['I','Rok produkcji',S.f.rok_mod?'rok modelowy '+S.f.rok_mod+(S.f.rok_mod===S.f._auto_rok_mod?' (z VIN)':''):cep('z tabliczki')],
+  ['I','Nadwozie, silnik (cm³, kW), paliwo, skrzynia, napęd',S.drp&&(S.drp.poj||S.drp.moc)?[S.drp.poj&&S.drp.poj+' cm³',S.drp.moc&&S.drp.moc+' kW',S.drp.paliwo_txt].filter(Boolean).join(', ')+' (z kodu dowodu); nadwozie, skrzynia, napęd – '+'ze zdjęć / z tabliczki':cep('z tabliczki')],
+  ['I','Rok produkcji',S.drp&&S.drp.rok_prod?S.drp.rok_prod+' (z kodu dowodu)'+(S.f.rok_mod?', rok modelowy '+S.f.rok_mod:''):S.f.rok_mod?'rok modelowy '+S.f.rok_mod+(S.f.rok_mod===S.f._auto_rok_mod?' (z VIN)':''):cep('z tabliczki')],
   ['I','Numer rejestracyjny',val('rej',ph('p_dowod')?'ze zdjęcia dowodu':ph('p_tyl')?'ze zdjęcia tablicy':'BRAK')],
   ['I','Nr VIN',val('vin',ph('p_vin')||ph('p_tabliczka')?'ze zdjęcia VIN / tabliczki':'BRAK')],
   ['I','Data pierwszej rejestracji',val('data_1rej',hasDowod()?'ze zdjęcia dowodu':'BRAK')],
@@ -459,19 +532,22 @@ function buildModel(){
   ['I','Kolor i typ lakieru',src('ze zdjęć pojazdu')],
   ['I','Opis powłoki lakierowej',NX&&NX.ext.length?'NexPTG – '+nexSummary(NX):nx?src('z raportu NexPTG'):(paintTxt||src('nie mierzono'))],
   ['W','Wyposażenie',S.f.w_inne?'ze zdjęć wnętrza + '+S.f.w_inne:src('ze zdjęć wnętrza i wyposażenia')],
-  ['K','Stan utrzymania i dbałość',val('stan','ze zdjęć')],
-  ['K','Wcześniejsze naprawy',(prev.length?prev.map(d=>elName(d.el)).join(', '):'brak śladów na schemacie')+(lak.length?'\nPodwyższona powłoka: '+lak.join(', '):NX&&NX.ext.some(e=>NEX.elCls(e,NX)>=3)?'\nNexPTG – powłoka nieoryginalna: '+NX.ext.filter(e=>NEX.elCls(e,NX)>=3).map(e=>e.name).join(', '):NX&&NX.ext.length?'\nNexPTG: powłoka w zakresie oryginalnej na wszystkich zmierzonych elementach':nx?'\n+ odczyt z raportu NexPTG':'')],
-  ['K','Liczba właścicieli, badania techniczne',src('z CEP')],
-  ['K','Serwisowanie',src(ph('p_serwis')?'ze zdjęć książki serwisowej':'brak dokumentów na zdjęciach')],
-  ['K','Szczególny charakter eksploatacji',v('eksploatacja')],
-  ['K','Kierownica z prawej strony',src('ze zdjęć wnętrza')],
+  korRow('stan','ze zdjęć'),
+  korRow('napr','',(prev.length?prev.map(d=>elName(d.el)).join(', '):'brak śladów na schemacie')+(lak.length?'\nPodwyższona powłoka: '+lak.join(', '):NX&&NX.ext.some(e=>NEX.elCls(e,NX)>=3)?'\nNexPTG – powłoka nieoryginalna: '+NX.ext.filter(e=>NEX.elCls(e,NX)>=3).map(e=>e.name).join(', '):NX&&NX.ext.length?'\nNexPTG: powłoka w zakresie oryginalnej na wszystkich zmierzonych elementach':nx?'\n+ odczyt z raportu NexPTG':'')),
+  korRow('wlasc',S.f.cep_wlasc?S.f.cep_wlasc+' (z CEP)':'z CEP'),
+  korRow('serwis',ph('p_serwis')?'ze zdjęć książki serwisowej':'brak dokumentów na zdjęciach'),korRow('dealer','—'),korRow('ue','z CEP'),
+  korRow('eksp','—'),
+  korRow('kier','ze zdjęć wnętrza'),korRow('cechy','ze zdjęć VIN / tabliczki'),
   ['K / N','Konieczne naprawy',cur.length?cur.map(d=>`${S.dmg.indexOf(d)+1}. ${elName(d.el)} – ${d.type}${d.deg?' ('+d.deg+')':''}`).join('\n'):'brak'],
   ['O','Ogumienie – bieżnik',tires],['O','Ogumienie – marka, rozmiar, DOT, felgi',TIRES.some(([p])=>TCOPY.some(k=>(S.tires[p]||{})[k]))?TIRES.map(([p,n])=>{const t=S.tires[p]||{};const x=[t.rozmiar,t.rodzaj,t.producent,t.dot?'DOT '+t.dot:'',t.felga].filter(Boolean).join(', ');return x?n+': '+x:''}).filter(Boolean).join('\n'):(S.f.opony_rozmiar||S.f.opony_uwagi)?[S.f.opony_rozmiar,S.f.opony_uwagi].filter(Boolean).join('\n'):src([nx?'z raportu NexPTG':'',ph('p_kola')?'ze zdjęć kół':''].filter(Boolean).join(' / ')||'BRAK')]];
  secs.push({h:'Dane do wyceny w Info-Ekspert',b:[{p:'Kursywą – skąd biegły pobierze daną (zdjęcia, dowód, CEP).',small:1},{tab:{head:['Okno','Pole','Wartość / źródło'],w:[.6,2.2,3],rows:ie}}]});
- let n=0;const photos=[];const add=(key,cap)=>(S.ph[key]||[]).forEach(id=>{const p=phData(id);if(p&&p.img)photos.push({...p,cap:`Fot. ${++n}. ${cap}`})});
+ let n=0;const photos=[];const add=(key,cap)=>(S.ph[key]||[]).forEach(id=>{const p=phData(id);if(p&&p.img)photos.push({...p,id,cap:`Fot. ${++n}. ${cap}`})});
  visSteps().forEach(i=>{itemsOf(STEPS[i]).filter(x=>x.t==='photos'||x.t==='file').forEach(x=>add(x.k,x.l))});
  S.dmg.forEach((d,i)=>add('dmg_'+d.id,`Poz. ${i+1} – ${elName(d.el)}`));
- secs.push({h:'Dokumentacja fotograficzna',b:[photos.length?{photos}:{p:'Brak zdjęć.'}]});
+ const skipped=ALLITEMS.filter(x=>(S.skip||{})[x.k]!=null&&!ph(x.k)).map(x=>x.l.replace(/^\d+\.\s*/,'')+(S.skip[x.k]?' ('+S.skip[x.k]+')':''));
+ secs.push({h:'Dokumentacja fotograficzna',b:[photos.length?{photos}:{p:'Brak zdjęć.'}].concat(skipped.length?[{p:'Kadry, których nie dało się wykonać: '+skipped.join('; ')+'.',small:1}]:[])});
+ const shaRows=photos.filter(x=>(S.sha||{})[x.id]).map(x=>[x.cap.match(/^Fot\. \d+/)[0],S.sha[x.id]]);
+ if(shaRows.length)secs.push({h:'Sumy kontrolne zdjęć (SHA-256)',b:[{p:'Suma SHA-256 każdego zdjęcia w postaci zapisanej w protokole. Oryginalny plik danych protokołu z tymi zdjęciami przechowuje biegły; zgodność sum potwierdza, że zdjęcia nie zostały zmienione.',small:1},{tab:{head:['Zdjęcie','SHA-256'],w:[.7,5],rows:shaRows,fs:7}}]});
  const sigs=[{img:S.sig,label:(S.f.wykonal||'')+' – oglądający'}].concat(S.sigs.map(g=>({img:g.refused?'':g.img,refused:g.refused,label:[g.name,g.role].filter(Boolean).join(', ')||'osoba obecna'})));
  return{title:'PROTOKÓŁ OGLĘDZIN POJAZDU',sub:[S.f.rej,S.f.sprawa?'sygn. '+S.f.sprawa:'',plDate(S.f.data)].filter(Boolean).join(' · '),secs,sigs,gen:nowStr()}}
 
@@ -479,16 +555,27 @@ function buildModel(){
 function modelHTML(M){const cell=c=>c&&typeof c==='object'?(c.it?`<i style="color:var(--mut)">${esc(c.t).replace(/\n/g,'<br>')}</i>`:badgeHTML(c)):esc(c).replace(/\n/g,'<br>');
  const blk=b=>b.inNex?'':b.kv?`<table class="kv">${b.kv.map(([a,x])=>`<tr><th>${esc(a)}</th><td>${cell(x)}</td></tr>`).join('')}</table>`
   :b.tab?`<div class="tw"><table><tr>${b.tab.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${b.tab.rows.map(r=>`<tr>${r.map(c=>`<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</table></div>`
-  :b.nex?`<div class="sils">${nexSide(b.nex,'l')}${nexSide(b.nex,'p')}</div><div class="flex">${nexSVG(b.nex)}<div class="tw"><table><tr><th>Ocena (kolor)</th><th>Zakres</th></tr>${nexLegend(b.nex).map(r=>`<tr><td>${cell(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table></div></div>`:b.p?`<p style="margin:0 0 6px${b.small?';font-size:12px;color:var(--mut)':''}">${esc(b.p)}</p>`:b.photos?`<div class="grid">${b.photos.map(p=>`<figure><img src="${p.d}" alt=""><figcaption>${esc(p.cap)}</figcaption></figure>`).join('')}</div>`:'';
+  :b.nex?`<div class="sils">${nexSide(b.nex,'l')}${nexSide(b.nex,'p')}</div><div class="flex">${nexSVG(b.nex)}<div class="tw"><table><tr><th>Ocena (kolor)</th><th>Zakres</th></tr>${nexLegend(b.nex).map(r=>`<tr><td>${cell(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table></div></div>`:b.img?`<figure style="margin:4px 0 8px"><img src="${b.img.d}" alt="mapa" style="width:100%;max-width:520px;border:1px solid #cfd6de"><figcaption style="font-size:12px;color:var(--mut)">${esc(b.cap)}</figcaption></figure>`:b.p?`<p style="margin:0 0 6px${b.small?';font-size:12px;color:var(--mut)':''}">${esc(b.p)}</p>`:b.photos?`<div class="grid">${b.photos.map(p=>`<figure><img src="${p.d}" alt=""><figcaption>${esc(p.cap)}</figcaption></figure>`).join('')}</div>`:'';
  return `<div class="rep"><div class="lh"><img src="icons/baner.jpg" alt="${esc(CFG.firm)} – ${esc(CFG.firm2)}"></div><div class="lhc">${esc(CFG.line1)}<br>${esc(CFG.addr)} · ${esc(CFG.contact)}</div>
  <h1>${M.title}</h1><div class="sub">${esc(M.sub)}</div>
  ${M.secs.map((s,i)=>{const bs=s.b;if(bs[0]&&bs[0].car)return `<h4>${i+1}. ${esc(s.h)}</h4><div class="flex">${carSVG()}${blk(bs[1])}</div>${bs.slice(2).map(blk).join('')}`;return `<h4>${i+1}. ${esc(s.h)}</h4>${bs.map(blk).join('')}`}).join('')}
  <div class="sigs">${M.sigs.map(g=>`<div>${g.refused?'<div class="ref">odmowa podpisu</div>':g.img?`<img src="${g.img}" alt="podpis">`:'<div style="height:76px"></div>'}<span>${esc(g.label)}</span></div>`).join('')}</div>
  <div class="foot">Wygenerowano ${M.gen} · POP v${APP_VER}</div></div>`}
+function warnings(){const w=[];const vs=visSteps();
+ const skip=S.skip||{};const notTaken=vs.flatMap(i=>itemsOf(STEPS[i])).filter(x=>x.t==='photos'&&!x.req&&!x.when&&!ph(x.k)&&skip[x.k]==null&&!['p_silnik','p_wyp','p_serwis','p_dowod'].includes(x.k));
+ if(notTaken.length)w.push('Brak zdjęć (nie oznaczono „Nie da się wykonać”): '+notTaken.map(x=>x.l.replace(/^\d+\.\s*/,'')).join(', '));
+ if(!S.f.gps)w.push('Brak współrzędnych GPS miejsca oględzin.');
+ if(!cepRows().length&&!S.f.cep_wlasc&&!(S.ph.f_cep||[]).length)w.push('Nie wpisano danych z CEP (historia pojazdu) – biegły uzupełni w biurze.');
+ if(!hasDowod()&&!(S.f.rej&&S.f.vin&&S.f.data_1rej))w.push('Brak danych do CEP (nr rejestracyjny, VIN, data 1. rejestracji) – biegły uzupełni w biurze.');
+ const kol=['p_kolo_pl','p_kolo_pp','p_kolo_tl','p_kolo_tp','p_kola'];if(!kol.some(ph)&&!kol.some(k=>skip[k]!=null))w.push('Brak zdjęć kół.');
+ const kn=KOR.filter(k=>!korObs(k)).map(k=>k.n);if(kn.length)w.push('Korekty nieocenione na miejscu: '+kn.join(', ')+'.');
+ return w}
 function showReport(){const vs=visSteps();const miss=vs.map(i=>({s:STEPS[i],m:missing(i)})).filter(x=>x.m.length);
- $('#report').innerHTML=`<div class="repbar"><button type="button" class="btn sec" id="rBack">← Wróć do edycji</button><button type="button" class="btn pri" id="rSend" ${miss.length?'disabled':''}>Zakończ i wyślij</button><button type="button" class="btn sec" id="rPdf">Pobierz PDF</button><button type="button" class="btn sec" id="rShare">Udostępnij…</button></div>
+ const W=warnings();
+ $('#report').innerHTML=`<div class="repbar">${S.locked?'<button type="button" class="btn sec" id="rUnlock">🔓 Odblokuj do poprawy</button>':'<button type="button" class="btn sec" id="rBack">← Wróć do edycji</button><button type="button" class="btn pri" id="rSend" '+(miss.length?'disabled':'')+'>Zatwierdź i wyślij</button>'}${isExpert()||S.locked?'<button type="button" class="btn sec" id="rPdf">Pobierz PDF</button><button type="button" class="btn sec" id="rShare">Udostępnij PDF…</button>':''}</div>
  ${miss.length?`<div class="warnbox"><b>Protokół niekompletny.</b> Brakuje: ${miss.map(x=>esc(x.s.title)+' ('+x.m.map(i=>esc(i.l)).join(', ')+')').join('; ')}</div>`:''}
- ${S.done?`<div class="okbox">Ten protokół został już zakończony ${esc(S.done)} i dodany do kolejki wysyłki. Ponowne „Zakończ i wyślij” doda nową wersję plików.</div>`:''}
+ ${!S.locked&&W.length?`<div class="warnbox" style="background:#fff6d6;border-color:#e8c65a;color:#5b4300"><b>Sprawdź przed zatwierdzeniem:</b><ul style="margin:6px 0 0 18px;padding:0">${W.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>Możesz zatwierdzić mimo to – uwagi trafią do protokołu.</div>`:''}
+ ${S.locked?`<div class="okbox">Protokół zatwierdzony ${esc(S.locked)} – edycja zablokowana. Pliki są w kolejce wysyłki.</div>`:S.done?`<div class="okbox">Ten protokół był już zatwierdzony ${esc(S.done)} i został odblokowany do poprawy. Ponowne zatwierdzenie wyśle nową wersję.</div>`:''}
  ${modelHTML(buildModel())}`;
  $('#main').style.display='none';$('#nav').style.display='none';$('#report').style.display='block';window.scrollTo(0,0)}
 function hideReport(){$('#report').style.display='none';$('#main').style.display='';$('#nav').style.display='';render()}
@@ -505,8 +592,9 @@ async function buildPDF(M){if(!window.pdfMake)throw new Error('Brak biblioteki P
  const cell=c=>c&&typeof c==='object'?(c.it?{text:c.t,italics:true,color:'#647181'}:{text:c.t,color:DARKB.has(c.b)?'#111':'#fff',fillColor:COL[c.b],bold:true,fontSize:8,alignment:'center'}):{text:String(c??'')};
  const ww=w=>{const s=w.reduce((a,b)=>a+b,0);return w.map(x=>(x/s*100).toFixed(2)+'%')};
  const blk=b=>b.kv?{table:{widths:['36%','*'],body:b.kv.map(([a,x])=>[{text:a,bold:true,fillColor:'#f0f3f6'},cell(x)])},layout:gridL,margin:[0,0,0,6]}
-  :b.tab?{table:{headerRows:1,widths:ww(b.tab.w),body:[b.tab.head.map(h=>({text:h,bold:true,fillColor:'#f0f3f6'}))].concat(b.tab.rows.map(r=>r.map(cell)))},layout:gridL,margin:[0,0,0,6]}
+  :b.tab?{table:{headerRows:1,widths:ww(b.tab.w),body:[b.tab.head.map(h=>({text:h,bold:true,fillColor:'#f0f3f6'}))].concat(b.tab.rows.map(r=>r.map(cell)))},layout:gridL,margin:[0,0,0,6],fontSize:b.tab.fs}
   :b.p?{text:b.p,margin:[0,0,0,6],fontSize:b.small?8:undefined,color:b.small?'#647181':undefined}
+  :b.img?{stack:[{image:b.img.d,width:300},{text:b.cap,fontSize:8,color:'#647181',margin:[0,2,0,6]}],unbreakable:true}
   :b.nex?{text:''}:b.photos?{table:{widths:['50%','50%'],dontBreakRows:true,body:chunk(b.photos,2).map(r=>[0,1].map(i=>r[i]?{stack:[{image:r[i].d,fit:[248,186],alignment:'center'},{text:r[i].cap,fontSize:8,color:'#647181',margin:[0,2,0,8]}]}:{text:''}))},layout:'noBorders'}:{text:''};
  const content=[{text:M.title,fontSize:17,bold:true,alignment:'center',margin:[0,0,0,2]},{text:M.sub,alignment:'center',color:'#647181',margin:[0,0,0,10]}];
  M.secs.forEach((s,i)=>{content.push({table:{widths:['*'],body:[[{text:`${i+1}. ${s.h}`,color:YEL,bold:true,fillColor:NAVY}]]},layout:{hLineWidth:()=>0,vLineWidth:()=>0,paddingLeft:()=>6,paddingTop:()=>3,paddingBottom:()=>3},margin:[0,10,0,6],headlineLevel:1});
@@ -516,8 +604,10 @@ async function buildPDF(M){if(!window.pdfMake)throw new Error('Brak biblioteki P
  content.push({columns:M.sigs.map(g=>({width:'*',stack:[g.refused?{text:'odmowa podpisu',italics:true,color:COL.bad,alignment:'center',margin:[0,22,0,22]}:g.img?{image:g.img,fit:[160,60],alignment:'center'}:{text:' ',margin:[0,0,0,60]},{canvas:[{type:'line',x1:10,y1:2,x2:150,y2:2,lineWidth:.6,lineColor:'#777'}],alignment:'center'},{text:g.label,fontSize:8,color:'#647181',alignment:'center'}]})),columnGap:10,margin:[0,24,0,0],unbreakable:true});
  const dd={pageSize:'A4',pageMargins:[40,BANNER?104:72,40,46],defaultStyle:{fontSize:9.5,lineHeight:1.15},
   info:{title:'Protokół oględzin '+(S.f.rej||''),author:CFG.firm+' '+CFG.firm2},
+  version:'1.7ext3',ownerPassword:[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(36)).join(''),
+  permissions:{printing:'highResolution',modifying:false,copying:true,annotating:false,fillingForms:false,contentAccessibility:true,documentAssembly:false},
   pageBreakBefore:(node,next)=>node.headlineLevel===1&&next.length===0,
-  header:()=>BANNER?({margin:[40,18,40,0],stack:[{image:BANNER.d,width:515},{text:[CFG.line1,CFG.addr,CFG.contact].join(' · '),fontSize:7,color:'#647181',alignment:'right',margin:[0,3,0,0]}]}):({margin:[40,22,40,0],stack:[{columns:[{width:'*',stack:[{text:CFG.firm,bold:true,color:NAVY,fontSize:12},{text:CFG.firm2,fontSize:8,color:'#647181'}]},{width:'auto',stack:[CFG.line1,CFG.addr,CFG.contact].map(t=>({text:t,fontSize:7.5,color:'#647181',alignment:'right'}))}]},{canvas:[{type:'line',x1:0,y1:5,x2:515,y2:5,lineWidth:1.5,lineColor:NAVY}]}]}),
+  header:(cp)=>BANNER?({margin:[40,18,40,0],stack:[{image:BANNER.d,width:515}].concat(cp===1?[{stack:[CFG.line1,[CFG.addr,CFG.contact].join(' · ')].map(t=>({text:t,fontSize:7.5,color:'#3c4450',alignment:'right',lineHeight:1.05})),margin:[0,-19.5,6,0]}]:[])}):({margin:[40,22,40,0],stack:[{columns:[{width:'*',stack:[{text:CFG.firm,bold:true,color:NAVY,fontSize:12},{text:CFG.firm2,fontSize:8,color:'#647181'}]},{width:'auto',stack:[CFG.line1,CFG.addr,CFG.contact].map(t=>({text:t,fontSize:7.5,color:'#647181',alignment:'right'}))}]},{canvas:[{type:'line',x1:0,y1:5,x2:515,y2:5,lineWidth:1.5,lineColor:NAVY}]}]}),
   footer:(cp,pc)=>({margin:[40,12,40,0],columns:[{text:'Protokół oględzin'+(S.f.sprawa?' · sygn. '+S.f.sprawa:'')+(S.f.rej?' · '+S.f.rej:''),fontSize:7.5,color:'#647181'},{text:`Strona ${cp} z ${pc}`,fontSize:7.5,color:'#647181',alignment:'right'}]}),
   content};
  return new Promise((res,rej)=>{try{pdfMake.createPdf(dd).getBlob(b=>res(b))}catch(e){rej(e)}})}
@@ -563,9 +653,13 @@ function folderPath(){const d=S.f.data||today();const m={rok:d.slice(0,4),miesia
  return (CFG.folder||'{sygnatura}_{rej}').replace(/\{(\w+)\}/g,(_,k)=>m[k]??'').split('/').map(safe).filter(Boolean).join('/')}
 function exportBlob(){const ids=new Set(Object.values(S.ph).flat()),photos={};ids.forEach(i=>{if(DB.mem[i])photos[i]=DB.mem[i]});
  return new Blob([JSON.stringify({format:'POP',wersja:APP_VER,utworzono:new Date().toISOString(),stan:S,zdjecia:photos})],{type:'application/json'})}
+async function ensureSha(){if(!(window.crypto&&crypto.subtle))return 0;S.sha=S.sha||{};let n=0;
+ for(const id of Object.values(S.ph).flat()){if(S.sha[id])continue;const p=phData(id);if(!p||!p.img)continue;const bl=dataBlob(p.d);if(!bl)continue;
+  const h=await crypto.subtle.digest('SHA-256',await bl.arrayBuffer());S.sha[id]=[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('');n++}
+ if(n)save();return n}
 const dataBlob=d=>{const m=String(d).match(/^data:([^;]+);base64,(.*)$/);if(!m)return null;return new Blob([b64(d)],{type:m[1]})};
 function attachments(){return (S.ph.f_nexptg||[]).map((id,i)=>{const p=phData(id);if(!p||p.img)return null;const bl=dataBlob(p.d);if(!bl)return null;return{name:'NexPTG_'+safe(S.f.rej||'pojazd')+'_'+(i+1)+'_'+safe(S.fn[id]||'raport.pdf').replace(/\.pdf$/i,'')+'.pdf',blob:bl}}).filter(Boolean)}
-async function makeFiles(which){const M=buildModel(),out=[],bn=baseName();
+async function makeFiles(which){busy(true,'Liczę sumy kontrolne zdjęć…');await ensureSha();const M=buildModel(),out=[],bn=baseName();
  if(which.pdf){busy(true,'Tworzę PDF…');out.push({name:bn+'.pdf',blob:await buildPDF(M)})}
  if(which.docx){busy(true,'Tworzę plik Word…');out.push({name:bn+'.docx',blob:await buildDOCX(M)})}
  if(which.json)out.push({name:bn+'.json',blob:exportBlob()});
@@ -573,17 +667,20 @@ async function makeFiles(which){const M=buildModel(),out=[],bn=baseName();
  return out}
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)}
 async function download(which){try{const fs=await makeFiles(which);fs.forEach(f=>dl(f.blob,f.name));toast('Pobrano: '+fs.map(f=>f.name).join(', '),3600)}catch(e){toast('Błąd: '+e.message,4000)}finally{busy(false)}}
-async function shareFiles(){try{const fs=await makeFiles({pdf:true,docx:false,att:true});busy(false);
+async function shareFiles(){try{const fs=await makeFiles({pdf:true,docx:false,att:isExpert()});busy(false);
  const files=fs.map(f=>new File([f.blob],f.name,{type:f.blob.type||'application/octet-stream'}));
  if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Protokół oględzin '+(S.f.rej||'')})}else{fs.forEach(f=>dl(f.blob,f.name));toast('Udostępnianie niedostępne – pliki pobrano')}}
  catch(e){if(e.name!=='AbortError')toast('Błąd: '+e.message,4000)}finally{busy(false)}}
 async function finishAndSend(){const vs=visSteps();if(vs.some(i=>missing(i).length)){toast('Protokół niekompletny');return}
- try{const fs=await makeFiles({...CFG.formats,att:true});
+ S.warn=warnings();const sp=photoSpan();if(!S.f.godz_konca){S.f.godz_konca=hm(Date.now());S.f._auto_godz_konca=S.f.godz_konca}
+ if(S.f.gps&&(!S.f._map||S.f._map_ll!==(gpsLL()||[]).join(',')))await gpsMap();
+ const wasLocked=S.locked;S.locked=nowStr();
+ try{const fs=await makeFiles({...CFG.formats,json:CFG.formats.json||!isExpert(),att:true});
   const it={id:uid(),created:Date.now(),label:[S.f.sprawa,S.f.rej,plDate(S.f.data)].filter(Boolean).join(' · '),folder:folderPath(),files:fs.map(f=>({name:f.name,blob:f.blob,size:f.blob.size,sent:false})),status:'pending',err:''};
-  await OB.put(it);S.done=nowStr();save();busy(false);updateObBadge();
+  await OB.put(it);S.done=S.locked;S.warn=warnings();save();busy(false);updateObBadge();
   if(!CFG.url){toast('Dodano do kolejki. Ustaw adres serwera w Ustawieniach, aby wysłać.',4500);showReport();return}
   toast('Dodano do kolejki – wysyłam…');showReport();processOutbox(true)}
- catch(e){busy(false);toast('Błąd tworzenia plików: '+e.message,5000)}}
+ catch(e){S.locked=wasLocked;busy(false);toast('Błąd tworzenia plików: '+e.message,5000)}}
 
 /* ---------- kolejka wysyłki ---------- */
 const blobB64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(blob)});
@@ -664,7 +761,10 @@ document.addEventListener('input',e=>{const t=e.target;if(t.closest('#sheet')&&s
   if(t.dataset.k==='odo_zegar')S.odo.forEach(r=>{const c=document.querySelector(`[data-ob="${r.id}"]`);if(c)c.innerHTML=badgeHTML(odoB(r.km,v))});save();updateChips()}
  else if(t.dataset.paint){S.paint[t.dataset.paint]=t.value;t.closest('tr').lastElementChild.innerHTML=badgeHTML(paintB(t.value));save()}
  else if(t.dataset.tire){const[p,fl]=t.dataset.tire.split('.');(S.tires[p]=S.tires[p]||{})[fl]=fl==='rozmiar'?t.value.toUpperCase():t.value;if(fl==='bieznik'){const b=document.querySelector(`[data-tb="${p}"]`);if(b)b.innerHTML=badgeHTML(treadB(t.value));clearErr('tire_'+p)}save();updateChips()}
+ else if(t.dataset.cep){const[id,fl]=t.dataset.cep.split('.');const r=(S.cep||[]).find(x=>x.id===id);if(r){r[fl]=t.value;save()}}
  else if(t.dataset.odo){const[id,fl]=t.dataset.odo.split('.');const r=S.odo.find(x=>x.id===id);if(r){r[fl]=t.value;if(fl==='km'){const c=document.querySelector(`[data-ob="${id}"]`);if(c)c.innerHTML=badgeHTML(odoB(t.value,S.f.odo_zegar))}}save()}
+ else if(t.dataset.kor){const[id,fl]=t.dataset.kor.split('.');const k=KOR.find(x=>x.id===id);S.kor=S.kor||{};const c=S.kor[id]=S.kor[id]||{};if(fl==='obs'&&k.f)S.f[k.f]=t.value;else c[fl]=t.value;
+  if(fl==='obs'){const h=korHint(k),hi=document.querySelector(`[data-korh="${id}"]`),pi=document.querySelector(`[data-kor="${id}.pct"]`);if(hi)hi.textContent=h==null?(t.value?'wartość ustala biegły':'podpowiedź po wyborze'):'podpowiedź: '+(h>0?'+':'')+h+'%';if(pi)pi.placeholder=h==null?'—':h}save()}
  else if(t.dataset.sg){const[id,fl]=t.dataset.sg.split('.');const g=S.sigs.find(x=>x.id===id);if(g){g[fl]=t.value;save()}}});
 document.addEventListener('change',async e=>{const t=e.target;if(t.closest('#sheet')&&sheetMode==='settings')return;
  if(t.type==='checkbox'||t.type==='radio'){const g=t.closest('.checks');if(g)g.querySelectorAll('label').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked))}
@@ -674,10 +774,22 @@ document.addEventListener('change',async e=>{const t=e.target;if(t.closest('#she
  if(t.name==='dtype')$('#f_dtype').classList.remove('err');
  if(t.classList.contains('phin')){const key=t.dataset.slotk,files=[...t.files],cam=t.hasAttribute('capture');t.value='';if(!files.length)return;toast('Przetwarzanie…');
   if(cam){const ts=new Date().toTimeString().slice(0,8).replace(/:/g,''),imgs=files.filter(fl=>/^image\//.test(fl.type)).map((fl,n)=>({name:`POP_${safe(S.f.sprawa)||'bez_sygnatury'}_${safe(S.f.rej)||'bez_rej'}_${key.replace(/^f_/,'')}_${today()}_${ts}${n?'_'+n:''}.jpg`,blob:fl}));
-   if(CFG.savePhotos)imgs.forEach(x=>dl(x.blob,x.name));
+   if(CFG.savePhotos&&isExpert())imgs.forEach(x=>dl(x.blob,x.name));
    if(CFG.sendPhotos&&imgs.length)queuePhotos(imgs)}
-  const pdfs=[];for(const fl of files){try{const id=uid();const d=fl.type==='application/pdf'?await readDataURL(fl):await resizeFile(fl);DB.put(id,d);S.fn[id]=fl.name;(S.ph[key]=S.ph[key]||[]).push(id);if(key==='f_nexptg'&&fl.type==='application/pdf')pdfs.push([id,d])}catch(err){toast('Nie udało się wczytać pliku')}}
-  refreshKey(key);toast('Dodano');if(pdfs.length)nexRead(pdfs)}});
+  const pdfs=[],cepPdfs=[];for(const fl of files){try{const id=uid();const d=fl.type==='application/pdf'?await readDataURL(fl):await resizeFile(fl);DB.put(id,d);S.fn[id]=fl.name;(S.ph[key]=S.ph[key]||[]).push(id);if(key==='f_nexptg'&&fl.type==='application/pdf')pdfs.push([id,d]);if(key==='f_cep'&&fl.type==='application/pdf')cepPdfs.push(d)}catch(err){toast('Nie udało się wczytać pliku')}}
+  if(cam&&!S.f.godz){S.f.godz=hm(Date.now());S.f._auto_godz=S.f.godz;save()}
+  refreshKey(key);toast('Dodano');if(pdfs.length)nexRead(pdfs);if(key==='p_dowod')readDRP(files);if(cepPdfs.length)cepRead(cepPdfs)}});
+function cepParse(t){const L=t.split(/\n/).map(x=>x.trim()).filter(Boolean),rows=[];
+ L.forEach((l,i)=>{const win=L.slice(i,i+3).join(' '),near=L.slice(i,i+2).join(' ');const d=l.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/),km=win.match(/(\d{1,3}(?:[ \u00a0]\d{3})+|\d{4,7})\s*km\b/);
+  if(d&&km){const r={d:`${d[3]}-${d[2]}-${d[1]}`,km:km[1].replace(/\D/g,''),src:/badani/i.test(near)?'Badanie techniczne':/rejestr/i.test(near)?'Rejestracja':/kontrol/i.test(near)?'Kontrola drogowa':'Inne'};if(!rows.some(x=>x.d===r.d&&x.km===r.km))rows.push(r)}});
+ const w=t.match(/(?:liczba|ilość)\s+właściciel\w*[^\d]{0,40}(\d+)/i);const imp=/sprowadzon|import|zarejestrowany za granic|rejestr\w* zagraniczn/i.test(t);
+ return{rows,wl:w?+w[1]:null,imp:imp?(/Niem|Francj|Belgi|Holandi|Włoch|Austri|Szwecj|Dani|UE/.test(t)?'Import z UE':null):null}}
+async function cepRead(list){if(!window.NEX)return;let n=0;try{const L=await NEX.loadLib();
+ for(const d of list){const pdf=await L.getDocument({data:b64(d),isEvalSupported:false}).promise;let t='';
+  for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p);const tc=await pg.getTextContent();let y=null;tc.items.forEach(it=>{const yy=Math.round(it.transform[5]);t+=(y!==null&&Math.abs(yy-y)>2?'\n':' ')+it.str;y=yy});t+='\n'}
+  const R=cepParse(t);S.cep=S.cep||[];R.rows.forEach(r=>{if(!S.cep.some(x=>x.d===r.d&&String(x.km).replace(/\D/g,'')===r.km)){S.cep.push({id:uid(),...r});n++}});
+  if(R.wl&&!S.f.cep_wlasc)S.f.cep_wlasc=R.wl<4?String(R.wl):'4 i więcej';if(R.imp&&!S.f.cep_import)S.f.cep_import=R.imp}
+ save();render();toast(n?`Wczytano z raportu CEP ${n} odczyt(ów) przebiegu – sprawdź`:'Nie odczytano danych z PDF – plik zostanie dołączony, uzupełnij ręcznie',4000)}catch(e){console.warn('CEP',e);toast('Nie odczytano raportu CEP (brak internetu przy pierwszym użyciu?) – plik zostanie dołączony',4000)}}
 async function nexRead(list){if(!window.NEX)return;S.nex=S.nex||{};S.nexBusy=1;render();let ok=0;
  for(const[id,d]of list){try{const R=await NEX.parse(d);if(R.ext.length||R.int.length){S.nex[id]=R;ok++}}catch(e){console.warn('NexPTG',e)}}
  S.nexBusy=0;const R=nexData();if(R){const V=R.veh;const fill=(k,x)=>{if(x&&!String(S.f[k]||'').trim()){S.f[k]=x;S.f['_nex_'+k]=x}};fill('vin',V.vin);fill('marka',V.marka);fill('model',V.model)}
@@ -690,9 +802,12 @@ document.addEventListener('click',async e=>{const menu=$('#menu');
  if(t.classList.contains('chip')){goStep(+t.dataset.i);return}
  if(t.dataset.delph){const k=t.dataset.slotk;S.ph[k]=(S.ph[k]||[]).filter(x=>x!==t.dataset.delph);DB.del(t.dataset.delph);refreshKey(k);return}
  if(t.dataset.manage){openManage(t.dataset.manage);return}
+ if(t.dataset.skip){const r=prompt('Dlaczego nie da się wykonać tego zdjęcia? (opcjonalnie, np. brak dostępu, auto przy ścianie)','');if(r===null)return;S.skip=S.skip||{};S.skip[t.dataset.skip]=r.trim();clearErr(t.dataset.skip);render();return}
+ if(t.dataset.unskip){delete (S.skip||{})[t.dataset.unskip];render();return}
  if(t.dataset.dlid){const p=phData(t.dataset.dlid);const bl=p&&dataBlob(p.d);if(bl)dl(bl,S.fn[t.dataset.dlid]||'zalacznik.pdf');return}
  if(t.dataset.editd){const d=S.dmg.find(x=>x.id===t.dataset.editd);if(d)openDamage(d.el,d.id);return}
  if(t.dataset.delodo){S.odo=S.odo.filter(x=>x.id!==t.dataset.delodo);render();return}
+ if(t.dataset.delcep){S.cep=(S.cep||[]).filter(x=>x.id!==t.dataset.delcep);render();return}
  if(t.dataset.sigclr){const c=document.querySelector(`canvas[data-sig="${t.dataset.sigclr}"]`);if(c&&c._clear)c._clear();updateChips();return}
  if(t.dataset.sgdel){S.sigs=S.sigs.filter(x=>x.id!==t.dataset.sgdel);render();return}
  if(t.dataset.obdel){const it=OB.mem.find(x=>x.id===t.dataset.obdel);const go=async()=>{await OB.del(it.id);updateObBadge();openOutbox()};if(it&&it.status!=='sent')confirmSheet('Usunąć z kolejki?',it.kind==='photo'?'Te zdjęcia nie zostały jeszcze wysłane na serwer. Zostają w protokole w telefonie, ale nie trafią do katalogu zdjecia_tel.':'Pliki tego protokołu nie zostały jeszcze wysłane i zostaną usunięte z telefonu.','Usuń',go);else go();return}
@@ -700,22 +815,24 @@ document.addEventListener('click',async e=>{const menu=$('#menu');
  if(t.dataset.a){menu.classList.remove('show');const a=t.dataset.a;
   if(a==='demo')confirmSheet('Dane przykładowe','Obecne dane protokołu zostaną zastąpione przykładowymi.','Wczytaj',demo);
   if(a==='report')showReport();if(a==='outbox')openOutbox();if(a==='settings')openSettings();
-  if(a==='export')dl(exportBlob(),baseName()+'.json');if(a==='import')$('#importFile').click();
+  if(a==='export'){if(!isExpert()){toast('Plik danych zapisuje się tylko na serwerze biegłego.',3600);return}dl(exportBlob(),baseName()+'.json')}if(a==='import')$('#importFile').click();
   if(a==='new')confirmSheet('Nowy protokół','Dane i zdjęcia bieżącego protokołu zostaną usunięte z tego urządzenia. Pliki w kolejce wysyłki pozostaną.','Wyczyść',()=>{DB.clear();S=blank();hideReport();toast('Rozpoczęto nowy protokół')});return}
  switch(t.id){
-  case 'menuBtn':menu.classList.toggle('show');break;
+  case 'menuBtn':{const ex=menu.querySelector('[data-a="export"]');if(ex)ex.style.display=isExpert()?'':'none';menu.classList.toggle('show');break}
   case 'obBtn':openOutbox();break;
   case 'bPrev':{const vs=visSteps(),p=vs.indexOf(S.step);if(p>0)goStep(vs[p-1]);break}
   case 'bNext':next();break;
   case 'bRep':{if(!missing(S.step).length)showReport();else next();break}
-  case 'gpsBtn':{if(!navigator.geolocation){toast('GPS niedostępny');break}toast('Pobieram lokalizację…');navigator.geolocation.getCurrentPosition(p=>{S.f.gps=`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)} (±${Math.round(p.coords.accuracy)} m)`;const h=$('#gpshint');if(h)h.textContent='GPS: '+S.f.gps;save();toast('Zapisano współrzędne')},err=>toast('Brak lokalizacji: '+err.message,4000),{enableHighAccuracy:true,timeout:15000});break}
+  case 'gpsBtn':{if(!navigator.geolocation){toast('GPS niedostępny');break}toast('Pobieram lokalizację…');navigator.geolocation.getCurrentPosition(p=>{S.f.gps=`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)} (±${Math.round(p.coords.accuracy)} m)`;const h=$('#gpshint');if(h)h.textContent='GPS: '+S.f.gps;save();toast('Zapisano współrzędne');gpsMap().then(ok=>{if(ok)render()})},err=>toast('Brak lokalizacji: '+err.message,4000),{enableHighAccuracy:true,timeout:15000});break}
   case 'addOther':openDamage('inne');break;
   case 'addOdo':S.odo.push({id:uid(),ster:'',km:''});render();break;
+  case 'addCep':(S.cep=S.cep||[]).push({id:uid(),d:'',km:'',src:CEPSRC[0]});render();break;
   case 'addSig':S.sigs.push({id:uid(),name:'',role:'',img:''});render();setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),50);break;
   case 'd_save':saveDamage();break;case 'd_del':{const id=dEdit.d.id;dropPhotos('dmg_'+id);S.dmg=S.dmg.filter(x=>x.id!==id);closeSheet();render();toast('Usunięto');break}
   case 'd_cancel':cancelDamage();break;
   case 'm_close':closeSheet();render();break;
   case 'rBack':hideReport();break;
+  case 'rUnlock':{if(!confirm('Odblokować zatwierdzony protokół do poprawy? Po ponownym zatwierdzeniu zostanie wysłana nowa wersja, a w protokole pozostanie informacja o korekcie.'))break;(S.hist=S.hist||[]).push('zatwierdzono '+S.locked+', odblokowano '+nowStr());S.locked=null;save();hideReport();break}
   case 'rSend':finishAndSend();break;
   case 'rPdf':download({pdf:true});break;case 'rDocx':download({docx:true});break;case 'rShare':shareFiles();break;
   case 'obSend':processOutbox(true);break;case 'obClose':closeSheet();break;
@@ -731,5 +848,5 @@ window.addEventListener('online',()=>processOutbox());
  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
  setTimeout(()=>processOutbox(),1500);setInterval(()=>{if(OB.mem.some(x=>x.status!=='sent'))processOutbox()},120000)})();
-window.__CA={buildModel,buildPDF,buildDOCX,demo,get S(){return S}};
+window.__CA={ensureSha,buildModel,buildPDF,buildDOCX,demo,get S(){return S}};
 })();
